@@ -8,5 +8,6 @@ export * from './legacy-index.js';
 export * from './log-entry.js';
 export * from './note.js';
 export * from './project.js';
+export * from './tag-meta.js';
 export * from './taxonomy.js';
 export * from './watch.js';

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDateSchema, itemIdSchema, languageSchema, relativePathSchema, schemaVersionSchema } from './common.js';
+import { AppError } from './errors.js';
 import { endsWithSpaceOrDot, isReservedWindowsName } from './fs-names.js';
 import { migrateShortcutOverrides, shortcutOverridesSchema } from './shortcuts.js';
 
@@ -214,6 +215,55 @@ const aiFields = {
   /** Tokens per day (this device's local day, active library) above which the dialog offers less; null: no cap. */
   dailyTokenCap: z.number().int().positive().max(1e12).nullable(),
 };
+/**
+ * Tagging v2 (D-579): Sonnet by default, Opus only for one paper on request ("deepen"), never Haiku. An absent `model` is the
+ * Sonnet entry of `ai.models`, an absent `deepModel` the Opus one (`taggingModel`). `jobCapUsd`: a run whose estimate is above it
+ * is refused before anything is sent.
+ */
+const taggingFields = {
+  model: z.string().min(1).max(100),
+  deepModel: z.string().min(1).max(100),
+  reasoning: reasoningLevelSchema,
+  jobCapUsd: z.number().positive().max(10_000),
+};
+export const taggingConfigSchema = z.object({
+  model: taggingFields.model.optional(),
+  deepModel: taggingFields.deepModel.optional(),
+  reasoning: taggingFields.reasoning.default('medium'),
+  jobCapUsd: taggingFields.jobCapUsd.default(2),
+});
+export type TaggingConfig = z.infer<typeof taggingConfigSchema>;
+export const taggingConfigPatchSchema = z.object({
+  model: taggingFields.model.optional(),
+  deepModel: taggingFields.deepModel.optional(),
+  reasoning: taggingFields.reasoning.optional(),
+  jobCapUsd: taggingFields.jobCapUsd.optional(),
+});
+
+/** True for a model id that must never produce tags (D-579). */
+export const isHaikuModel = (model: string): boolean => /haiku/i.test(model);
+
+/** Refuses a Haiku model for anything that produces tags (tagging v2 and the `tags` field of the suggest job). */
+export function assertNotHaiku(model: string): void {
+  if (isHaikuModel(model)) throw new AppError('INVALID_REQUEST', 'Haiku is not used to produce tags: choose Sonnet or Opus', { reason: 'haiku-not-for-tags', model });
+}
+
+/**
+ * The model of a tagging run: `default` = `ai.tagging.model` or the Sonnet entry of `ai.models`; `deep` = `ai.tagging.deepModel` or the
+ * Opus entry. Falls back to the other tier, then to any configured non-Haiku model; never Haiku (INVALID_REQUEST when none is left).
+ */
+export function taggingModel(cfg: { ai: { models: ReadonlyArray<{ id: string }>; tagging?: Partial<TaggingConfig> | undefined } }, kind: 'default' | 'deep'): string {
+  const ids = cfg.ai.models.map((m) => m.id);
+  const by = (re: RegExp) => ids.find((id) => re.test(id));
+  const explicit = kind === 'deep' ? cfg.ai.tagging?.deepModel : cfg.ai.tagging?.model;
+  const sonnet = by(/sonnet/i);
+  const opus = by(/opus/i);
+  const pick = explicit ?? (kind === 'deep' ? (opus ?? sonnet) : (sonnet ?? opus)) ?? ids.find((id) => !isHaikuModel(id));
+  if (pick === undefined) throw new AppError('INVALID_REQUEST', 'No model for tagging: add Sonnet or Opus to the models', { reason: 'no-tagging-model' });
+  assertNotHaiku(pick);
+  return pick;
+}
+
 export const libraryAiConfigSchema = z.object({
   provider: aiFields.provider.default('claude-agent-sdk'),
   models: aiFields.models.default(() => structuredClone(DEFAULT_MODELS)),
@@ -223,6 +273,7 @@ export const libraryAiConfigSchema = z.object({
   confirmBeforeSend: aiFields.confirmBeforeSend.default(true),
   costThresholdTokens: aiFields.costThresholdTokens.default(5000),
   dailyTokenCap: aiFields.dailyTokenCap.default(null),
+  tagging: taggingConfigSchema.prefault({}),
 });
 export const libraryAiPatchSchema = z.object({
   provider: aiFields.provider.optional(),
@@ -233,6 +284,7 @@ export const libraryAiPatchSchema = z.object({
   confirmBeforeSend: aiFields.confirmBeforeSend.optional(),
   costThresholdTokens: aiFields.costThresholdTokens.optional(),
   dailyTokenCap: aiFields.dailyTokenCap.optional(),
+  tagging: taggingConfigPatchSchema.optional(),
 });
 
 export const exportPresetSchema = z.object({

@@ -37,6 +37,7 @@ import { reviewChannels } from './review.js';
 import { citectxChannels, compareChannels, groupsChannels } from './synthesis.js';
 import { taxonomyChannels } from './taxonomy.js';
 import { tagReviewChannels, tagReviewEvents } from './tag-review.js';
+import { taggingChannels, taggingEvents } from './tagging.js';
 import { thumbsChannels } from './thumbs.js';
 import { vocabPackChannels, vocabPackEvents } from './vocab-pack.js';
 import { watchChannels, watchEvents } from './watch.js';
@@ -57,9 +58,10 @@ export const channels = mergeRegistries(appChannels, settingsChannels, libraryCh
   mapEditChannels,
   mapViewsChannels,
   vocabPackChannels,
+  taggingChannels,
 );
 
-export const events = mergeRegistries(aiEvents, annotationsEvents, appEvents, importEvents, scanEvents, libraryEvents, chatEvents, jobsEvents, inboxEvents, citationsEvents, tagReviewEvents, watchEvents, graphEvents, exportEvents, mcpEvents, backupEvents, vocabPackEvents);
+export const events = mergeRegistries(aiEvents, annotationsEvents, appEvents, importEvents, scanEvents, libraryEvents, chatEvents, jobsEvents, inboxEvents, citationsEvents, tagReviewEvents, watchEvents, graphEvents, exportEvents, mcpEvents, backupEvents, vocabPackEvents, taggingEvents);
 
 export type Channels = typeof channels;
 export type Events = typeof events;
@@ -101,4 +103,5 @@ export { MAP_EDIT_LIMITS, type MacroChild, type MacroCutItem, type MacroMove, ty
 export { REFS_LIMITS, type GuidePassage, type RefEntry } from './refs.js';
 export type { PackConfidence, PackFamilyInfo, PackFamilyMatch, PackInfo, PackListResult, PackMatch, PackPreview, PackSearchItem, PackState } from './vocab-pack.js';
 export { VOCAB_PACK_LIMITS } from './vocab-pack.js';
+export { taggingProgressSchema, type AnnotationImportCounts, type AnnotationImportResult, type TaggingEstimate, type TaggingProgress } from './tagging.js';
 export type { TagProposal, TagRun, TagCleanupRow, TagHealthItem, TagStats, TagAiPlan, TagAiProgress, TagAiRunResult, TagAutoMode, TagAutoState, TagHaikuBatch } from './tag-review.js';

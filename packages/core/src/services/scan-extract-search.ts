@@ -290,6 +290,11 @@ export interface IndexableDocument {
   typeLabel?: string;
   /** Ancestors (by `parents`, transitively) of the document's tags that are not tags of it: they make `tags` filters find descendants. Not shown in facets or summaries. */
   tagAncestors?: string[];
+  /**
+   * Weight (relevance 0.2-1) of each tag of the document and of each ancestor in `tagAncestors` (an ancestor's weight is
+   * computed by the caller: decay^distance x the weight of its best descendant). Missing = 1.0. Only the relevance order uses it.
+   */
+  tagWeights?: Record<string, number>;
   /** Venue name when `record.ref.venue` is empty (resolved from the taxonomy). */
   venueName?: string;
   /** Hash of the file the pages come from (default `record.hash`); see `indexedState`. */

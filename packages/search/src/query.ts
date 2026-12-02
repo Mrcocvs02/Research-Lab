@@ -19,6 +19,8 @@ export interface ParsedQuery {
   /** The text had something other than filters and whitespace. */
   hasText: boolean;
   filters: TextFilters;
+  /** Folded words of the text terms (no filters, no OR): what a tag's words must contain to weigh in the ranking. */
+  words: string[];
 }
 
 export const MAX_QUERY_CHARS = 500;
@@ -75,6 +77,7 @@ export function parseQuery(input: string): ParsedQuery {
   const text = input.slice(0, MAX_QUERY_CHARS);
   const filters: TextFilters = { authors: [], tags: [], types: [], venues: [] };
   const items: Item[] = [];
+  const words: string[] = [];
   let hasText = false;
   let i = 0;
   const n = text.length;
@@ -91,6 +94,7 @@ export function parseQuery(input: string): ParsedQuery {
     const tokens = wordTokens(value);
     if (tokens.length === 0) return;
     items.push({ kind: 'term', expr: `"${tokens.join(' ')}"${prefix ? '*' : ''}` });
+    if (words.length < MAX_TERMS) words.push(...tokens.map(normalizeText));
   };
 
   while (i < n) {
@@ -151,5 +155,5 @@ export function parseQuery(input: string): ParsedQuery {
       out.push('OR');
     }
   }
-  return { match: out.length > 0 ? out.join(' ') : null, hasText, filters };
+  return { match: out.length > 0 ? out.join(' ') : null, hasText, filters, words };
 }

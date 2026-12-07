@@ -26,7 +26,12 @@
       "citeKey": "Citation keys",
       "citeKeyHelp": "Used when references are exported or copied. Keys a document already has, assigned or imported, are never changed.",
       "citeKeyAuthorYear": "Author and year (smith2020)",
-      "citeKeyAuthorYearTitle": "Author, year and a word of the title (smith2020attention)"
+      "citeKeyAuthorYearTitle": "Author, year and a word of the title (smith2020attention)",
+      "paperNetwork": "Paper network",
+      "paperNetworkHelp": "What links papers in the Map. The network by concepts is computed once and then kept in a cache: it is computed again only when the tags or their weights change.",
+      "paperNetworkAuto": "Automatic (recommended): by concepts when 70 % of the papers have at least 3 tags",
+      "paperNetworkTags": "By concepts (tags)",
+      "paperNetworkText": "Text only"
     },
     "network": {
       "title": "Online sources",
@@ -139,7 +144,8 @@
       "dailyTokenCap": "Daily token cap|limit day budget tokens",
       "noteTemplates": "Note templates|template literature placeholders markdown",
       "citeKeySchema": "Citation keys|bibtex ris csl references cite key author year",
-      "experimental": "Experimental features|guide highlights margin beta labs"
+      "experimental": "Experimental features|guide highlights margin beta labs",
+      "paperNetwork": "Paper network|map edges concepts tags similarity text links network"
     },
     "search": {
       "label": "Search settings",

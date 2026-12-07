@@ -37,6 +37,7 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   e('libraryLanguage', 'library', 'thisOne', ['language']),
   e('citeKeySchema', 'library', 'thisOne', ['citeKeySchema']),
   e('excludedFolders', 'library', 'thisOne', ['excludedFolders']),
+  e('paperNetwork', 'library', 'thisOne', ['graph.paperNetwork']),
   e('scanNow', 'library', 'thisOne', ['scan:start']),
   e('annotWrite', 'library', 'annotations', ['annotations.writeToPdf']),
   e('annotMigrate', 'library', 'annotations', []),

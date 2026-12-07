@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { libraryConfigSchema, type CiteKeySchema, type Language, type LibraryProfile, type ScanReport } from '@rl/core';
+import { libraryConfigSchema, type CiteKeySchema, type Language, type LibraryProfile, type PaperNetworkMode, type ScanReport } from '@rl/core';
 import { Button } from '../components/Button';
 import { Dialog } from '../components/Dialog';
 import { FolderTree, type FolderEntry } from '../components/FolderTree';
@@ -163,6 +163,7 @@ export function LibraryConfigSection({ onNewLibrary }: { onNewLibrary(): void })
   const lang = useAutoSave();
   const keys = useAutoSave();
   const excl = useAutoSave();
+  const net = useAutoSave();
   const [error, setError] = useState<unknown>(null);
 
   const { refresh } = app;
@@ -253,6 +254,22 @@ export function LibraryConfigSection({ onNewLibrary }: { onNewLibrary(): void })
               >
                 <option value="author-year">{t('settings.library.citeKeyAuthorYear')}</option>
                 <option value="author-year-title">{t('settings.library.citeKeyAuthorYearTitle')}</option>
+              </select>
+            </Row>
+            <Row sid="paperNetwork" label={t('settings.library.paperNetwork')} help={t('settings.library.paperNetworkHelp')} htmlFor="config-paper-network" save={net}>
+              <select
+                id="config-paper-network"
+                value={config.graph.paperNetwork}
+                onChange={(e) => {
+                  const before = config.graph.paperNetwork;
+                  const next = e.target.value as PaperNetworkMode;
+                  undoable(net, () => patch({ graph: { paperNetwork: next } }), () => patch({ graph: { paperNetwork: before } }));
+                }}
+                data-testid="config-paper-network"
+              >
+                <option value="auto">{t('settings.library.paperNetworkAuto')}</option>
+                <option value="tags">{t('settings.library.paperNetworkTags')}</option>
+                <option value="text">{t('settings.library.paperNetworkText')}</option>
               </select>
             </Row>
             <Row sid="excludedFolders" label={t('settings.library.excluded')} help={t('settings.library.excludedHint')} save={excl}>

@@ -30,6 +30,8 @@ const ROWS_6_2 = [
   'annotations.writeToPdf', 'annotations.author', 'annotations.backupLocation', 'annotations.copies', 'pdfMode',
   // Added after the map: the cite-key schema (Z2) and the monthly token cap (the Claude Code account).
   'citeKeySchema', 'ai.tokenCap.monthlyTokens', 'ai:tokenUsage',
+  // Wave B of tagging v2 (D-595): what links papers in the Map.
+  'graph.paperNetwork',
   ...HIDDEN_ROWS,
   ...PENDING_ROWS,
 ];
@@ -77,6 +79,8 @@ describe('settingsIndex', () => {
     expect(searchSettings('MONTHLY cap', t('en'))[0]?.entry.id).toBe('monthlyCap');
     expect(searchSettings('modalità', t('it')).map((m) => m.entry.id)).toContain('authMode');
     expect(searchSettings('modalita', t('it')).map((m) => m.entry.id)).toContain('authMode');
+    expect(searchSettings('paper network', t('en')).map((m) => m.entry.id)).toContain('paperNetwork');
+    expect(searchSettings('rete dei paper', t('it')).map((m) => m.entry.id)).toContain('paperNetwork');
     expect(searchSettings('zzzz', t('en'))).toEqual([]);
     expect(searchSettings('   ', t('en'))).toEqual([]);
     const hit = searchSettings('rebuild index', t('en'))[0]!;

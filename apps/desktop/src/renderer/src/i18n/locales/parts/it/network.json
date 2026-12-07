@@ -443,7 +443,48 @@
       "strict": "Rigorosa",
       "normal": "Normale",
       "wide": "Ampia",
-      "count": "{{count}} lavori"
+      "count": "{{count}} lavori",
+      "evConcepts": "Concetti e testo",
+      "netMode": "Rete dei paper: per concetti (tag) ·",
+      "netChange": "Cambia",
+      "legend": {
+        "strong": "Forte",
+        "moderate": "Media",
+        "weak": "Debole · solo attorno al paper in fuoco",
+        "similar": "Testo simile",
+        "cites": "Citazione",
+        "linked": "Tuo collegamento"
+      },
+      "linkWith": {
+        "strong": "legame forte col selezionato",
+        "moderate": "legame medio col selezionato",
+        "weak": "legame debole col selezionato"
+      },
+      "netProgress": "Calcolo della rete dei paper…",
+      "netCancel": "Annulla",
+      "netCancelling": "Annullamento…",
+      "netCancelled": "Rete dei paper annullata: si vedono citazioni, collegamenti e somiglianza del testo.",
+      "netRetry": "Calcola la rete"
+    },
+    "netReasons": {
+      "title_one": "Collegati per concetti ({{count}})",
+      "title_other": "Collegati per concetti ({{count}})",
+      "scope": "Nella rete dell'intera libreria",
+      "star": "★ = àncora: concetto raro e centrale in entrambi i paper.",
+      "pending": "La rete dei paper non è ancora pronta: si calcola aprendo la Mappa.",
+      "none": "Nessun legame per concetti (pochi tag in comune).",
+      "strong": "Forte",
+      "moderate": "Media",
+      "weak": "Debole",
+      "group": {
+        "strong": "Forti",
+        "moderate": "Medie",
+        "weak": "Deboli · esplorazione"
+      },
+      "aria": "rilevanza {{here}} qui e {{there}} nell'altro paper",
+      "anchor": "àncora: concetto raro e centrale in entrambi",
+      "papers_one": "in {{count}} paper",
+      "papers_other": "in {{count}} paper"
     }
   }
 }

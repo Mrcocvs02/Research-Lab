@@ -15,7 +15,7 @@ import { FREE_LABEL_CAP, placeTopicLabels, shortLabel, type TopicLabelItem } fro
 import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
 import { clusterText, nodeRadius, paintPoints, pointsInView, stepPoint, type PointPaint, type PreparedMap } from './mapModel';
 import { blockView, DOT_X, DOT_Y, dotX, dotY, drawBlocks, hitBlocks, paintLabels, type BlocksExtras, type BlocksFrame, type BlockView } from './blocksDraw';
-import { adjacency, bundleEdges, selectEdges, type EdgeMode, type EvEdge } from './edges';
+import { adjacency, bundleEdges, focusEdges, isTags, overviewEdges, type Bundle, type EdgeMode, type EvEdge } from './edges';
 import { centralPapers } from './labelsLod';
 import { MiniMap } from './MiniMap';
 import { isMod, useCanvasView } from './useCanvasView';
@@ -1028,9 +1028,10 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
   edRef.current = { edit, onAutoNo };
   const adj = useMemo(() => adjacency(evidence), [evidence]);
   const central = useMemo(() => centralPapers(Float64Array.from(bv.ids, (id) => adj.get(id)?.length ?? 0), bv.block), [bv, adj]);
+  // The overview (D-587): network edges but the weak only, plus the strong rule over the others, bundled between blocks.
   const strong = useMemo(() => {
-    const edges = edgeMode === 'strong' ? selectEdges('strong', adj, []) : [];
-    return bundleEdges(edges, (id) => (bv.index.has(id) ? bv.block[bv.index.get(id)!]! : -1));
+    const edges = edgeMode === 'strong' ? overviewEdges(adj) : [];
+    return { edges, ...bundleEdges(edges, (id) => (bv.index.has(id) ? bv.block[bv.index.get(id)!]! : -1)) };
   }, [edgeMode, adj, bv]);
   const neighbors = useMemo(() => {
     const out = new Set<number>();
@@ -1043,7 +1044,9 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
   const stateRef = useRef({ adj, central, strong, neighbors, edgeMode, bv, selected, staticExtras });
   stateRef.current = { adj, central, strong, neighbors, edgeMode, bv, selected, staticExtras };
   const focusLit = useRef(false);
-  const probeOut = useRef<{ labels: unknown[]; names: unknown[]; edges: EvEdge[]; bundles: number } | null>(null);
+  const probeOut = useRef<{ labels: unknown[]; names: unknown[]; edges: EvEdge[]; bundles: readonly Bundle[] } | null>(null);
+  /** The edges of the last focus in the overview: the focus edges stand alone and the rest is bundled again (only when the focus changes). */
+  const shownMemo = useRef<{ key: string; base: unknown; out: { single: EvEdge[]; bundles: Bundle[] } } | null>(null);
 
   /** The ... over the name of a block (it appears while the pointer is over the name, and stays a moment so the pointer can reach it). */
   const [nameBtn, setNameBtn] = useState<number | null>(null);
@@ -1069,8 +1072,24 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
         animating = fl.t < 1;
         if (!animating) flyRef.current = null;
       }
-      const hoverId = hoverIdx.current >= 0 ? st.bv.ids[hoverIdx.current]! : null;
-      const shown = st.edgeMode === 'strong' ? st.strong : { single: selectEdges(st.edgeMode, st.adj, [st.selected, hoverId]), bundles: [] };
+      // The focus (D-587): the selected paper, the one under the pointer and the keyboard cursor.
+      const focus = [st.selected, ...[hoverIdx.current, cursor.current].map((i) => (i >= 0 ? st.bv.ids[i]! : null))];
+      const fk = focus.join('\u0000');
+      let shown: { single: readonly EvEdge[]; bundles: readonly Bundle[] };
+      if (st.edgeMode === 'none') shown = { single: [], bundles: [] };
+      else if (st.edgeMode === 'selected') shown = { single: focusEdges(st.adj, focus), bundles: [] };
+      else if (focus.every((id) => id === null)) shown = st.strong;
+      else {
+        const m = shownMemo.current;
+        if (m && m.key === fk && m.base === st.strong) shown = m.out;
+        else {
+          const near = focusEdges(st.adj, focus);
+          const set = new Set(near);
+          const rest = bundleEdges(st.strong.edges.filter((e) => !set.has(e)), (id) => (st.bv.index.has(id) ? st.bv.block[st.bv.index.get(id)!]! : -1));
+          shown = { single: [...rest.single, ...near], bundles: rest.bundles };
+          shownMemo.current = { key: fk, base: st.strong, out: shown as { single: EvEdge[]; bundles: Bundle[] } };
+        }
+      }
       const d = dragRef.current;
       const extrasNow: BlocksExtras = { ...st.staticExtras, ...(d ? { drop: d.over >= 0 ? { block: d.over, valid: d.valid } : null, ghost: { sx: d.sx, sy: d.sy, idx: d.idx, count: selRef2.current.has(st.bv.ids[d.idx]!) ? selRef2.current.size : 1 } } : {}) };
       const frame: BlocksFrame = { ctx, w, h, v, bv: st.bv, th, hover: hoverIdx.current, sel: selRef.current, cursor: cursor.current, lit: lit.current, edges: shown.single, bundles: shown.bundles, forced: st.neighbors, central: st.central, allow: allowRef.current, fly: flyRef.current, redraw: () => view.requestDraw(), extras: extrasNow };
@@ -1084,7 +1103,7 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.min(rc.x0, rc.x1) + 0.5, Math.min(rc.y0, rc.y1) + 0.5, Math.abs(rc.x1 - rc.x0), Math.abs(rc.y1 - rc.y0));
       }
-      probeOut.current = { labels: out.labels, names: out.names, edges: shown.single, bundles: shown.bundles.length };
+      probeOut.current = { labels: out.labels, names: out.names, edges: [...shown.single], bundles: shown.bundles };
       const sig = `${out.labels.length}`;
       if (ctx.canvas.dataset['labels'] !== sig) ctx.canvas.dataset['labels'] = sig;
       ctx.canvas.dataset['drawn'] = String(st.bv.ids.length);
@@ -1515,8 +1534,9 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
         nodes,
         labels: out?.labels ?? [],
         names: out?.names ?? [],
-        edges: (out?.edges ?? []).map((e) => ({ a: e.a, b: e.b, e: e.e, kinds: e.kinds })),
-        bundles: out?.bundles ?? 0,
+        edges: (out?.edges ?? []).map((e) => ({ a: e.a, b: e.b, e: e.e, kinds: e.kinds, strength: e.strength, weak: e.weak })),
+        bundles: out?.bundles.length ?? 0,
+        bundled: (out?.bundles ?? []).flatMap((bd) => bd.pairs.map((e) => ({ a: e.a, b: e.b, weak: e.weak }))),
         view: { ...v, w, h },
         frame: { canvas: rect(cv), side: rect(document.querySelector('[data-testid="map-side"]')), strip: rect(document.querySelector('[data-testid="map-strip"]')) },
       };
@@ -1526,7 +1546,13 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
     };
   }, [bv, view]);
 
-  const hoverBlock = hover ? (bv.blocks[bv.block[hover.idx]!]?.label ?? '') : '';
+  // A neighbour of the selected paper through the network says how strong the link is (D-588), in the card and in the announcement.
+  const linkOf = (i: number): string => {
+    const id = bv.ids[i];
+    const e = selected === null || id === selected ? undefined : adj.get(selected)?.find((x) => isTags(x) && (x.a === id || x.b === id));
+    return e ? ` · ${t(`network.blocks.linkWith.${e.strength ?? (e.weak ? 'weak' : 'moderate')}`)}` : '';
+  };
+  const hoverBlock = hover ? (bv.blocks[bv.block[hover.idx]!]?.label ?? '') + linkOf(hover.idx) : '';
   return (
     <div className="map-wrap" data-testid="map-blocks" data-blocks={bv.blocks.length}>
       <canvas
@@ -1570,7 +1596,7 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
           <span aria-hidden="true">⋯</span>
         </button>
       )}
-      <Announce docId={focused !== null ? bv.ids[focused]! : null} topic={focused !== null ? (bv.blocks[bv.block[focused]!]?.label ?? '') : ''} message={live} />
+      <Announce docId={focused !== null ? bv.ids[focused]! : null} topic={focused !== null ? (bv.blocks[bv.block[focused]!]?.label ?? '') + linkOf(focused) : ''} message={live} />
       {hover && (
         <HoverCard x={hover.x} y={hover.y} width={view.size.current.w} height={view.size.current.h} testId="map-tooltip" live={onBridge ? { label: t('network.card.actions'), onEnter: () => holdHover(true), onLeave: () => menuFor === null && holdHover(false) } : undefined}>
           <DocCard docId={bv.ids[hover.idx]!} topic={hoverBlock} />

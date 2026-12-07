@@ -1,6 +1,6 @@
 import type { Channels, ResponseOf } from '@rl/core';
 import { rl } from '../../lib/rl';
-import { bundleWidth, controlPoint, edgeAlpha, type Bundle, type EvEdge } from './edges';
+import { bundleWidth, controlPoint, edgeAlpha, NET_STROKE, type Bundle, type EvEdge } from './edges';
 import { boundsOf, toScreenX, toScreenY, type Bounds, type View } from './geometry';
 import type { MapTheme } from './colors';
 import { ALL_LABELS_CELL_PX, byline, cutTitle, planPaperLabels, type Box, type PaperLabel } from './labelsLod';
@@ -344,6 +344,14 @@ export function drawBlocks(f: BlocksFrame, extrasArg?: BlocksExtras): BlocksOut 
       ctx.globalAlpha = 0.6;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([]);
+    } else if (e.kinds.includes('tags')) {
+      // A network edge: the colour of the similarity, its strength by thickness and dash (D-587).
+      const s = NET_STROKE[e.strength ?? (e.weak ? 'weak' : 'moderate')];
+      ctx.strokeStyle = th.muted;
+      ctx.globalAlpha = edgeAlpha(e.e, th.dark);
+      ctx.lineWidth = s.w;
+      ctx.setLineDash(s.dash);
+      ctx.lineCap = 'round';
     } else {
       ctx.strokeStyle = th.muted;
       ctx.globalAlpha = edgeAlpha(e.w ?? e.e, th.dark);
@@ -352,6 +360,7 @@ export function drawBlocks(f: BlocksFrame, extrasArg?: BlocksExtras): BlocksOut 
     }
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.lineCap = 'butt';
     if (explicit) {
       // A small head at the second end: the direction of a citation is not kept, so it only marks the end of the link.
       ctx.fillStyle = ctx.strokeStyle;

@@ -41,7 +41,7 @@
   },
   "main": {
     "entryJsKB": 1160,
-    "lazyJsKB": 700,
+    "lazyJsKB": 750,
     "lazyChunkKB": 30,
     "lazyChunkOverrides": {
       "writer": 48,

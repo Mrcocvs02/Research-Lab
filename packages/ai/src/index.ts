@@ -4,7 +4,6 @@ export * from './pricing.js';
 export * from './guide.js';
 export * from './tools.js';
 export * from './suggest.js';
-export * from './tagging/index.js';
 export { createMockAiProvider, parseToolDirectives, type MockScript } from './mock.js';
 export {
   BUILTIN_TOOLS_DISALLOWED,

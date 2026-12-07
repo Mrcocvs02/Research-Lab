@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./analysis": "./src/analysis/index.ts",
-    "./synthesis": "./src/analysis/synthesis.ts"
+    "./synthesis": "./src/analysis/synthesis.ts",
+    "./tagging": "./src/tagging/index.ts"
   }
 }

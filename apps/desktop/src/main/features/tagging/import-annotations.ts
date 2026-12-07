@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { addToIndex, cleanTags, indexNodes, isAnnotationFileName, matchTag, parseAnnotationFile, type AnnotationFile, type CleanTag } from '@rl/ai';
+import { addToIndex, cleanTags, indexNodes, isAnnotationFileName, matchTag, parseAnnotationFile, type AnnotationFile, type CleanTag } from '@rl/ai/tagging';
 import { AppError, arxivIdOf, arxivLinks, bareDoi, TAG_META_MAX, type AnnotationImportCounts, type AnnotationImportResult, type DocumentId, type DocumentRecord, type TagMeta, type TaxonomyFile } from '@rl/core';
 import { applyTaxonomyOps, type OrganizerStore } from '@rl/data';
 import type { LibraryRuntime } from '../../library/library-runtime.js';

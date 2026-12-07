@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { aiVisible, buildProposals, cleanTags, folderOf, TAGGING_PROMPT_VERSION, taggingOutputSchema, taggingPrompt, taggingSystem, type ProposalSet } from '@rl/ai';
+import { aiVisible, folderOf } from '@rl/ai';
+import { buildProposals, cleanTags, TAGGING_PROMPT_VERSION, taggingOutputSchema, taggingPrompt, taggingSystem, type ProposalSet } from '@rl/ai/tagging';
 import {
   AppError,
   arxivIdOf,

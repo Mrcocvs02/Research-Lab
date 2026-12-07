@@ -39,6 +39,7 @@ test('deepen with Opus: estimate first, progress in Activity, weighted review wi
     // One paper; tags named after words of its title are candidates the mock reuses (the weighted groups of the review).
     await window.getByTestId('nav-library').click();
     await rows(window).first().click();
+    if (!(await window.getByTestId('detail-pane').isVisible())) await window.getByTestId('detail-toggle').click();
     const panel = window.getByTestId('doc-panel');
     await expect(panel).toBeVisible({ timeout: 30_000 });
     const docId = (await panel.getAttribute('data-doc-id'))!;

@@ -1536,7 +1536,7 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
         names: out?.names ?? [],
         edges: (out?.edges ?? []).map((e) => ({ a: e.a, b: e.b, e: e.e, kinds: e.kinds, strength: e.strength, weak: e.weak })),
         bundles: out?.bundles.length ?? 0,
-        bundled: (out?.bundles ?? []).flatMap((bd) => bd.pairs.map((e) => ({ a: e.a, b: e.b, weak: e.weak }))),
+        bundled: (out?.bundles ?? []).flatMap((bd) => bd.pairs.map((e) => ({ a: e.a, b: e.b, weak: e.weak, kinds: e.kinds }))),
         view: { ...v, w, h },
         frame: { canvas: rect(cv), side: rect(document.querySelector('[data-testid="map-side"]')), strip: rect(document.querySelector('[data-testid="map-strip"]')) },
       };

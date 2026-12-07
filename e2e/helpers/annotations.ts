@@ -21,11 +21,8 @@ export async function writeFixtureAnnotations(dir: string): Promise<string[]> {
   return ids;
 }
 
-/**
- * Gives the documents of the library (by id order) the ids of the papers, approves `dir` through the overridden folder dialog and
- * imports it as one change. Returns the document of each paper and the result of the import.
- */
-export async function importFixtureAnnotations(window: Page, dir: string, paperIds: readonly string[]): Promise<{ docOf: Map<string, string>; result: { changeId: string | null; documentsChanged: number } }> {
+/** Gives the documents of the library (by id order) the ids of the papers; returns the document of each paper. */
+export async function assignPaperIds(window: Page, paperIds: readonly string[]): Promise<Map<string, string>> {
   const docs = (await ipcData<{ items: Array<{ docId: string }> }>(window, 'documents:list', { limit: 100 })).items.map((d) => d.docId).sort();
   if (docs.length !== paperIds.length) throw new Error(`expected ${paperIds.length} documents, found ${docs.length}`);
   const docOf = new Map<string, string>();
@@ -35,6 +32,15 @@ export async function importFixtureAnnotations(window: Page, dir: string, paperI
     await ipcData(window, 'documents:update', { docId: docs[i], patch: paperId.slice(0, at) === 'arxiv' ? { arxivId: value } : { doi: value } });
     docOf.set(paperId, docs[i]!);
   }
+  return docOf;
+}
+
+/**
+ * Gives the documents the ids of the papers (`assignPaperIds`), approves `dir` through the overridden folder dialog and imports it
+ * as one change. Returns the document of each paper and the result of the import.
+ */
+export async function importFixtureAnnotations(window: Page, dir: string, paperIds: readonly string[]): Promise<{ docOf: Map<string, string>; result: { changeId: string | null; documentsChanged: number } }> {
+  const docOf = await assignPaperIds(window, paperIds);
   await ipcData(window, 'dialog:chooseFolder', { purpose: 'resource-folder' });
   const result = await ipcData<{ changeId: string | null; documentsChanged: number }>(window, 'tagging:import', { paths: [dir] });
   return { docOf, result };

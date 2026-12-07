@@ -1,13 +1,15 @@
 import type { DocumentId } from '@rl/core';
-import { buildEvidence, findPath, neighborsOf, similarityThreshold, topWeights, type EvidenceEdge, type EvidenceInput, type Strictness } from '@rl/graph';
+import { buildEvidence, composeEvidence, findPath, neighborsOf, similarityThreshold, topWeights, type ComposedEdge, type EvidenceInput, type Strictness } from '@rl/graph';
 import { readLinks } from '../features/doclinks/store.js';
 import type { MainServices } from '../ipc/handlers/services.js';
+import { scopedNetwork } from './network-run.js';
 import { drift, loadModel, modelId } from './service.js';
 import { loadView, scopeIds } from './view.js';
 
 /**
  * Evidence between papers for the Map (D-499, sections 19.2.3, 19.2.5), loaded on first use as its own chunk. Citations, the user's links and
- * the similarity of the model give the pairs; the threshold tau comes from the library and the strictness. Nothing is written.
+ * the similarity of the model give the pairs; the threshold tau comes from the library and the strictness. When the scope uses the paper
+ * network (setting `graph.paperNetwork`, D-583) its edges replace the textual similarity between tagged papers. Nothing is written.
  */
 type Scope = { folder?: string | undefined; projectId?: string | undefined; tagId?: string | undefined } | undefined;
 interface Gathered {
@@ -71,16 +73,19 @@ async function gather(s: MainServices, scope: Scope): Promise<Gathered> {
 
 const tauOf = (g: Gathered, strictness: Strictness): number => similarityThreshold(g.weights, strictness, g.docs);
 
-/** `graph:evidence`: the threshold and the edges (at most 5 per paper). */
-export async function runEvidence(s: MainServices, req: { scope?: Scope; strictness: Strictness }): Promise<{ tau: number; edges: EvidenceEdge[] }> {
+/** `graph:evidence`: the threshold and the edges (at most 5 per paper, plus the network's own when the scope uses it). */
+export async function runEvidence(s: MainServices, req: { scope?: Scope; strictness: Strictness }): Promise<{ tau: number; edges: ComposedEdge[] }> {
   const g = await gather(s, req.scope);
   const tau = tauOf(g, req.strictness);
-  return { tau, edges: buildEvidence(g.input, tau) };
+  const edges = buildEvidence(g.input, tau);
+  const net = await scopedNetwork(s, req.scope, true);
+  return { tau, edges: net ? composeEvidence(edges, net.result, net.tagged) : edges };
 }
 
-/** `graph:path`: the shortest chain of evidence from a paper to another, over the whole library. */
-export async function runPath(s: MainServices, req: { a: string; b: string; strictness: Strictness }): Promise<{ tau: number; steps: EvidenceEdge[] }> {
+/** `graph:path`: the shortest chain of evidence from a paper to another, over the whole library (over the composed edges). */
+export async function runPath(s: MainServices, req: { a: string; b: string; strictness: Strictness }): Promise<{ tau: number; steps: ComposedEdge[] }> {
   const g = await gather(s, undefined);
   const tau = tauOf(g, req.strictness);
-  return { tau, steps: findPath(g.input, tau, req.a, req.b) };
+  const net = await scopedNetwork(s, undefined, true);
+  return { tau, steps: findPath<ComposedEdge>(g.input, tau, req.a, req.b, (edges) => (net ? composeEvidence(edges, net.result, net.tagged) : edges)) };
 }

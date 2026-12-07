@@ -1,12 +1,14 @@
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '@rl/core';
-import type { BuildArgs, GraphEngine } from './engine.js';
+import { PPR_DEFAULTS } from '@rl/graph';
+import { createGraphEngine, type BuildArgs, type GraphEngine } from './engine.js';
 import { createGraphHost, type GraphHost } from './host.js';
 import { createGraphClient, serveGraph } from './rpc.js';
 
 const args = { rootPath: 'r', dataDir: 'd', deviceId: 'x', cacheDir: 'c', modelFile: 'm', seed: 1 } satisfies BuildArgs;
 const summary = { documents: 3, builtAt: '2026-01-01T00:00:00.000Z', seed: 1 };
+const noNetwork = async () => ({ edges: [], isolated: [], floor: 0, params: PPR_DEFAULTS });
 
 /** A worker "thread" on a message channel: the real transport, in this thread. */
 function fakeThread(engine: GraphEngine, log: string[]) {
@@ -35,6 +37,7 @@ const host = (engine: GraphEngine, log: string[], options: Partial<Parameters<ty
 describe('graph worker host', () => {
   it('carries a build with its progress over the thread boundary', async () => {
     const engine: GraphEngine = {
+      network: noNetwork,
       async build(_a, hooks) {
         hooks?.onProgress?.({ phase: 'vectors', done: 1, total: 2 });
         hooks?.onProgress?.({ phase: 'layout', done: 2, total: 2 });
@@ -60,6 +63,7 @@ describe('graph worker host', () => {
     let started!: () => void;
     const running = new Promise<void>((r) => (started = r));
     const engine: GraphEngine = {
+      network: noNetwork,
       async build(_a, hooks) {
         started();
         await new Promise<void>((resolve) => hooks?.signal?.addEventListener('abort', () => resolve(), { once: true }));
@@ -84,6 +88,7 @@ describe('graph worker host', () => {
   it('kills a thread that does not see the cancel (a synchronous loop) after the grace time, and starts a new one next time', async () => {
     let calls = 0;
     const engine: GraphEngine = {
+      network: noNetwork,
       build: () => (calls++ === 0 ? new Promise<never>(() => {}) : Promise.resolve(summary)),
       async similar() {
         return [];
@@ -104,7 +109,7 @@ describe('graph worker host', () => {
   });
 
   it('kills a call that reports nothing for too long', async () => {
-    const engine: GraphEngine = { build: () => new Promise<never>(() => {}), similar: async () => [], dispose: async () => {} };
+    const engine: GraphEngine = { network: noNetwork, build: () => new Promise<never>(() => {}), similar: async () => [], dispose: async () => {} };
     const log: string[] = [];
     const h = host(engine, log, { stallMs: 40 });
     await expect(h.build(args)).rejects.toMatchObject({ code: 'IO_ERROR', details: { reason: 'timeout' } });
@@ -113,7 +118,7 @@ describe('graph worker host', () => {
   });
 
   it('closes the thread when idle and starts it again on the next call', async () => {
-    const engine: GraphEngine = { build: async () => summary, similar: async () => [], dispose: async () => {} };
+    const engine: GraphEngine = { network: noNetwork, build: async () => summary, similar: async () => [], dispose: async () => {} };
     const log: string[] = [];
     const h = host(engine, log, { idleCloseMs: 20 });
     await h.build(args);
@@ -128,6 +133,7 @@ describe('graph worker host', () => {
   it('never closes a thread while a call is running', async () => {
     let release!: () => void;
     const engine: GraphEngine = {
+      network: noNetwork,
       build: () => new Promise((resolve) => (release = () => resolve(summary))),
       similar: async () => [],
       dispose: async () => {},
@@ -144,6 +150,7 @@ describe('graph worker host', () => {
 
   it('turns an error of the engine into the same error code on the main side', async () => {
     const engine: GraphEngine = {
+      network: noNetwork,
       build: async () => {
         throw new AppError('NOT_FOUND', 'Unknown document');
       },
@@ -162,6 +169,7 @@ describe('graph worker host', () => {
     let finishClose!: () => void;
     const engines: GraphEngine[] = [];
     const make = (slow: boolean): GraphEngine => ({
+      network: noNetwork,
       build: async () => summary,
       similar: async () => [],
       dispose: slow
@@ -191,6 +199,7 @@ describe('graph worker host', () => {
 
   it('stops a call that keeps reporting progress past the total time limit', async () => {
     const engine: GraphEngine = {
+      network: noNetwork,
       build: (_a, hooks) =>
         new Promise<never>(() => {
           setInterval(() => hooks?.onProgress?.({ phase: 'vectors', done: 1, total: 2 }), 5).unref();
@@ -209,6 +218,7 @@ describe('graph worker host', () => {
     let running = 0;
     let peak = 0;
     const engine: GraphEngine = {
+      network: noNetwork,
       build: async () => summary,
       similar: async () => {
         peak = Math.max(peak, ++running);
@@ -227,6 +237,7 @@ describe('graph worker host', () => {
 
   it('carries the reason of an error across the thread boundary', async () => {
     const engine: GraphEngine = {
+      network: noNetwork,
       build: async () => {
         throw new AppError('INVALID_REQUEST', 'too many documents', { reason: 'too-large' });
       },
@@ -235,6 +246,27 @@ describe('graph worker host', () => {
     };
     const h = host(engine, []);
     await expect(h.build(args)).rejects.toMatchObject({ code: 'INVALID_REQUEST', details: { reason: 'too-large' } });
+    await h.dispose();
+  });
+
+  it('runs the paper network in the thread with its progress, and cancels it', async () => {
+    const engine = createGraphEngine({
+      createStore: () => {
+        throw new Error('the network reads no store');
+      },
+    });
+    const h = host(engine, []);
+    // Two groups of papers sharing central concepts held by few papers.
+    const papers: Record<string, Record<string, number>> = {};
+    for (let i = 0; i < 8; i++) papers[`p${i}`] = { [`c${i % 2}`]: 1, [`d${i % 4}`]: 0.8, common: 0.2 };
+    const phases = new Set<string>();
+    const net = await h.network({ input: { papers } }, { onProgress: (p) => phases.add(p.phase) });
+    expect(net.edges.length).toBeGreaterThan(0);
+    expect(net.edges.every((e) => ['strong', 'moderate', 'weak'].includes(e.strength))).toBe(true);
+    expect(phases.has('scores')).toBe(true);
+    const ac = new AbortController();
+    ac.abort();
+    await expect(h.network({ input: { papers } }, { signal: ac.signal })).rejects.toMatchObject({ name: 'AbortError' });
     await h.dispose();
   });
 });

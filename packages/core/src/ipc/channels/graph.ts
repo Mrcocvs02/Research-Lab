@@ -36,8 +36,34 @@ const areas = z.array(z.any()).optional();
 const ST = { st: z.union([z.literal(1), z.literal(2)]).optional() };
 const familyReason = z.object({ coverage: z.number(), clarity: z.number(), values: z.number() });
 const strictnessSchema = z.enum(['strict', 'normal', 'wide']).default('normal');
-const evidenceEdgeSchema = z.object({ a: documentIdSchema, b: documentIdSchema, e: z.number(), kinds: z.array(z.enum(['cites', 'linked', 'similar'])).min(1).max(3), w: z.number().optional() });
+/** `tags`: an edge of the paper network v3 (D-583), `weak` when the network calls it weak (shown only around the selected paper). */
+const evidenceEdgeSchema = z.object({ a: documentIdSchema, b: documentIdSchema, e: z.number(), kinds: z.array(z.enum(['cites', 'linked', 'similar', 'tags'])).min(1).max(4), w: z.number().optional(), weak: z.boolean().optional() });
 const familyScope = z.object({ folder: relativePathSchema.optional(), projectId: z.string().max(100).optional(), tagId: itemIdSchema.optional() }).optional();
+
+/** An edge of the paper network v3 (D-582): `reasons` are the shared concepts that carry it, strongest first. */
+export interface PaperNetworkEdge {
+  source: string;
+  target: string;
+  score: number;
+  strength: 'strong' | 'moderate' | 'weak';
+  displayWeight: number;
+  belowFloor: boolean;
+  sharedConcepts: number;
+  reasons: Array<{ conceptId: string; name: string; relevance: [number, number]; papersWithIt: number; anchor: boolean }>;
+}
+export interface PaperNetworkResult {
+  /** What the evidence of the scope uses (setting `graph.paperNetwork`; `auto`: tags when 70 % of the papers have 3 tags or more). */
+  mode: 'tags' | 'text';
+  /** Edges between papers of the scope. */
+  edges: PaperNetworkEdge[];
+  /** Papers of the scope without any edge. */
+  isolated: string[];
+  floor: number;
+  /** Papers the network was computed from (the whole library: those with at least one tag). */
+  papers: number;
+  /** True when it came from the cache (no computation). */
+  cached: boolean;
+}
 
 export const clusterViewSchema = z.object({
   id: z.string().max(100),
@@ -156,6 +182,13 @@ export const graphChannels = defineChannels('graph', {
     request: z.object({ a: documentIdSchema, b: documentIdSchema, strictness: strictnessSchema }),
     response: z.object({ tau: z.number(), steps: z.array(evidenceEdgeSchema).max(6) }),
   },
+  /**
+   * The paper network v3 (D-582, D-583) from the weighted tags, computed in the graph worker over the whole library (progress through
+   * `graph:networkProgress`, CANCELLED after `graph:networkCancel`) and cached by a hash of the weighted tags; the edges of the scope.
+   */
+  network: { request: z.object({ scope: familyScope }), response: z.custom<PaperNetworkResult>() },
+  /** Stops the network computation in progress (every caller waiting for it gets CANCELLED). */
+  networkCancel: { request: z.object({}), response: z.object({ cancelled: z.boolean() }) },
   /** Cross links of the vocabulary tree of a family: pairs of nodes that go together (lift >= 2, at least 2 papers), at most 2 per node. */
   vocabLinks: {
     request: z.object({ family: z.string().max(200) }),
@@ -251,6 +284,8 @@ export const graphChannels = defineChannels('graph', {
 });
 
 export const graphEvents = defineEvents('graph', {
+  /** Progress of the paper network computation (`phase` as the network reports it: `scores`, `floor 1/3`, ...). */
+  networkProgress: z.object({ phase: z.string().max(40), done: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
   progress: z.object({
     jobId: z.string(),
     phase: z.enum(['vectors', 'similarity', 'clusters', 'layout', 'done', 'failed', 'cancelled']),

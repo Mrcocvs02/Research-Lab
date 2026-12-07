@@ -16,6 +16,8 @@ export const graphHandlers = (s: MainServices): DomainHandlers<'graph'> => ({
   'graph:family': async (req) => (await import('../../graph/family-run.js')).runFamily(s, req),
   'graph:evidence': async (req) => (await import('../../graph/evidence-run.js')).runEvidence(s, req),
   'graph:path': async (req) => (await import('../../graph/evidence-run.js')).runPath(s, req),
+  'graph:network': async (req) => (await import('../../graph/network-run.js')).runNetwork(s, req),
+  'graph:networkCancel': async () => (await import('../../graph/network-run.js')).cancelNetwork(s),
   'graph:vocabLinks': async (req) => (await import('../../graph/family-run.js')).runVocabLinks(s, req),
   'graph:previewFamilyNames': async (req) => (await import('../../graph/family-names.js')).previewFamilyNames(s, req),
   'graph:nameFamily': async (req) => (await import('../../graph/family-names.js')).nameFamily(s, req),

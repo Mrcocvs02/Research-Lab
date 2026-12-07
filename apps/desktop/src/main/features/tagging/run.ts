@@ -17,6 +17,7 @@ import {
   type TagMeta,
 } from '@rl/core';
 import type { MainServices } from '../../ipc/handlers/services.js';
+import { trackAbort } from '../../ai/abort-registry.js';
 import { assertModel, availability, classifyDocs, loadCtx, monthUsage, providerError, type AiCtx } from '../../ai/service.js';
 import { createToolsHost } from '../../ai/tools-host.js';
 import { assertTokenCap } from '../../ai/token-cap.js';
@@ -153,18 +154,22 @@ export async function startTagging(s: MainServices, req: { docIds: string[]; con
   await assertTokenCap(s, p.estimate.approxInputTokens);
   if (!req.confirmed) throw new AppError('CONFLICT', 'The run needs the confirmation of the user', { reason: 'needs-confirmation', estimate: p.estimate });
   const runId = randomUUID();
+  // Tracked: what stops every job (app quit, another library opened) stops the run too.
+  const tracked = trackAbort();
   const run: Run = {
     status: { runId, state: 'running', deep, model: p.model, done: 0, failed: 0, total: p.docs.length, usd: 0 },
     libraryId: ctx.rt.libraryId,
-    controller: new AbortController(),
+    controller: tracked.controller,
     done: Promise.resolve(),
   };
   runs.set(runId, run);
   emit(s, run);
-  run.done = loop(s, ctx, run, p.docs.map((d) => d.id)).catch((e: unknown) => {
-    s.log.error('tagging run crashed', { error: e });
-    finish(s, run, 'failed', { code: 'INTERNAL', message: 'The run stopped because of an internal error' });
-  });
+  run.done = loop(s, ctx, run, p.docs.map((d) => d.id))
+    .catch((e: unknown) => {
+      s.log.error('tagging run crashed', { error: e });
+      finish(s, run, 'failed', { code: 'INTERNAL', message: 'The run stopped because of an internal error' });
+    })
+    .finally(tracked.release);
   return { runId };
 }
 

@@ -338,6 +338,13 @@ export type CiteKeySchema = z.infer<typeof citeKeySchemaSchema>;
 
 const mcpFields = { enabled: z.boolean(), writeEnabled: z.boolean() };
 
+/**
+ * What links papers in the Map's evidence (D-583): `tags` = the paper network v3 replaces the textual similarity between tagged
+ * papers, `text` = the textual similarity only, `auto` = `tags` when at least 70 % of the papers in view have 3 tags or more.
+ */
+export const paperNetworkSchema = z.enum(['auto', 'tags', 'text']);
+export type PaperNetworkMode = z.infer<typeof paperNetworkSchema>;
+
 export const libraryConfigSchema = z
   .object({
     schemaVersion: schemaVersionSchema,
@@ -359,6 +366,7 @@ export const libraryConfigSchema = z
         writeEnabled: mcpFields.writeEnabled.default(false),
       })
       .prefault({}),
+    graph: z.object({ paperNetwork: paperNetworkSchema.default('auto') }).prefault({}),
   })
   .refine((c) => c.ai.models.some((m) => m.id === c.ai.defaultModel), {
     message: 'defaultModel must be one of ai.models',
@@ -386,6 +394,7 @@ export const libraryConfigPatchSchema = z.object({
   exportPresets: z.array(exportPresetSchema).optional(),
   citeKeySchema: citeKeySchemaSchema.optional(),
   mcp: z.object({ enabled: mcpFields.enabled.optional(), writeEnabled: mcpFields.writeEnabled.optional() }).optional(),
+  graph: z.object({ paperNetwork: paperNetworkSchema.optional() }).optional(),
 });
 export type LibraryConfigPatch = z.infer<typeof libraryConfigPatchSchema>;
 

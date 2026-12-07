@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { documentRecordSchema, taxonomyFileSchema, type LibraryStore } from '@rl/core';
-import { buildIndexable, indexStamp, makeTaxonomyLookup } from './indexable.js';
+import { ANCESTOR_DECAY } from '@rl/ai/analysis';
+import { buildIndexable, INDEX_ANCESTOR_DECAY, indexStamp, makeTaxonomyLookup } from './indexable.js';
 
 const NOW = '2026-01-02T03:04:05.000Z';
 const node = (id: string, over: Record<string, unknown> = {}) => ({ id, label: id.toUpperCase(), parents: [], aliases: [], implies: [], status: 'active', origin: 'user', ...over });
@@ -38,5 +39,20 @@ describe('index entry of a document', () => {
     expect(stamp([node('a', { label: 'Renamed' }), ...base.slice(1)])).not.toBe(s); // an ancestor's words
     expect(stamp([base[0], node('b', { parents: ['a'], aliases: ['bee'] }), base[2]])).not.toBe(s);
     expect(stamp([base[0], base[1], node('other', { label: 'Changed' })])).toBe(s); // unrelated node
+  });
+
+  it('weighs each tag for the search: its relevance, merged ids, implied tags and ancestors with decay, and the stamp follows (D-584)', async () => {
+    expect(INDEX_ANCESTOR_DECAY).toBe(ANCESTOR_DECAY);
+    const nodes = [node('root'), node('mid', { parents: ['root'] }), node('leaf', { parents: ['mid'], implies: ['imp'], mergedFrom: ['old'] }), node('imp'), node('hand')];
+    const lookup = makeTaxonomyLookup(taxonomyFileSchema.parse({ nodes }));
+    const meta = (relevance: number) => ({ relevance, model: 'import', at: NOW });
+    // The weight of `leaf` sits under the id merged into it; `hand` was set by hand (1.0) and is also an ancestor of nothing.
+    const r = { ...rec(['leaf', 'hand']), tagOrigin: { leaf: 'import' as const }, tagMeta: { old: meta(0.8) } };
+    const doc = await buildIndexable(src, lookup, r);
+    expect(doc.tagWeights).toEqual({ leaf: 0.8, imp: 0.8, mid: 0.56, root: 0.392, hand: 1 });
+    // A record without weights: every own tag 1.0, ancestors decayed.
+    expect(lookup.weightsOf(rec(['mid']))).toEqual({ mid: 1, root: 0.7 });
+    // The weights are part of the stamp (a merge of nodes changes them without touching the record).
+    expect(indexStamp({ ...r, tagMeta: { old: meta(0.4) } }, lookup)).not.toBe(indexStamp(r, lookup));
   });
 });

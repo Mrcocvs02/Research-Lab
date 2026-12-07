@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { groupTagLabel, isGroupTag, visibleGroupTags, type AiField, type DocumentId, type DocumentRecord, type IndexableDocument, type LibraryStore, type TaxonomyFile } from '@rl/core';
+import { groupTagLabel, isGroupTag, tagWeightOf, visibleGroupTags, type AiField, type DocumentId, type DocumentRecord, type IndexableDocument, type LibraryStore, type TaxonomyFile } from '@rl/core';
+
+/** Weight kept per step up the tree: the value of `ANCESTOR_DECAY` in `@rl/ai/analysis` (not imported: that chunk is lazy). */
+export const INDEX_ANCESTOR_DECAY = 0.7;
+
+type StampRecord = Pick<DocumentRecord, 'tags' | 'type' | 'ref' | 'ai'> & Partial<Pick<DocumentRecord, 'groups' | 'groupsHidden' | 'tagMeta' | 'tagOrigin'>>;
 
 /** Words of the taxonomy that make a document findable: tag labels and aliases, type labels, venue names. */
 export interface TaxonomyLookup {
@@ -10,15 +15,21 @@ export interface TaxonomyLookup {
   tagsOfRecord(rec: Pick<DocumentRecord, 'tags' | 'groups' | 'groupsHidden'>): string[];
   /** Ancestors (by `parents`, transitively) of `ids` that are not in `ids`: a filter for a tag finds its descendants (D-130). */
   ancestorsOf(ids: readonly string[]): string[];
+  /**
+   * Weight of each tag of a record and of its ancestors for the weighted search (D-584): its own weight (`tagWeightOf`, merged ids
+   * included), the weight of the tag that implies it, `INDEX_ANCESTOR_DECAY`^distance x its best descendant for an ancestor; the
+   * highest when several apply. Group tags are absent (1.0).
+   */
+  weightsOf(record: Pick<DocumentRecord, 'tags' | 'ai'> & Partial<Pick<DocumentRecord, 'tagMeta' | 'tagOrigin'>>): Record<string, number>;
   tagLabel(id: string): string | undefined;
   typeLabel(id: string | null): string | undefined;
   venueName(id: string | undefined): string | undefined;
   /**
    * Fingerprint of the taxonomy parts the index entry of a document depends on (words, implications and parents of
    * its tags and their ancestors, type label, venue name). It goes into the indexed stamp: a taxonomy edited from
-   * another device changes it, so the entry is found stale and refreshed.
+   * another device changes it, so the entry is found stale and refreshed. The tag weights are part of it (a merge of nodes moves them).
    */
-  stampOf(record: Pick<DocumentRecord, 'tags' | 'type' | 'ref'> & Partial<Pick<DocumentRecord, 'groups' | 'groupsHidden'>>): string;
+  stampOf(record: StampRecord): string;
 }
 
 export function makeTaxonomyLookup(tax: Pick<TaxonomyFile, 'nodes' | 'documentTypes' | 'venues'> | null): TaxonomyLookup {
@@ -55,6 +66,20 @@ export function makeTaxonomyLookup(tax: Pick<TaxonomyFile, 'nodes' | 'documentTy
       }
       return out;
     },
+    weightsOf(record) {
+      const out: Record<string, number> = {};
+      const stack: Array<[string, number]> = record.tags.map((id) => [id, tagWeightOf(record, id, nodes.get(id)?.mergedFrom)]);
+      while (stack.length > 0) {
+        const [id, w] = stack.pop() as [string, number];
+        // Only a higher weight goes on: the walk ends even on a cycle of parents or implications.
+        if ((out[id] ?? 0) >= w) continue;
+        out[id] = w;
+        const n = nodes.get(id);
+        for (const x of n?.implies ?? []) stack.push([x, w]);
+        for (const p of n?.parents ?? []) stack.push([p, Math.round(w * INDEX_ANCESTOR_DECAY * 1e6) / 1e6]);
+      }
+      return out;
+    },
     tagTerms(ids) {
       const out: Record<string, string[]> = {};
       for (const id of ids) {
@@ -76,6 +101,8 @@ export function makeTaxonomyLookup(tax: Pick<TaxonomyFile, 'nodes' | 'documentTy
       }
       h.update(JSON.stringify(visibleGroupTags({ groups: record.groups ?? [], groupsHidden: record.groupsHidden ?? [] })));
       h.update(JSON.stringify([self.typeLabel(record.type) ?? '', self.venueName(record.ref.venueId) ?? '']));
+      const weights = self.weightsOf(record);
+      h.update(JSON.stringify(Object.keys(weights).sort().map((k) => [k, weights[k]])));
       return h.digest('base64url').slice(0, 16);
     },
   };
@@ -83,7 +110,7 @@ export function makeTaxonomyLookup(tax: Pick<TaxonomyFile, 'nodes' | 'documentTy
 }
 
 /** The stamp the index keeps for a record: its version plus the fingerprint of the taxonomy it was indexed with. */
-export const indexStamp = (r: Pick<DocumentRecord, 'revision' | 'updatedAt' | 'tags' | 'type' | 'ref'> & Partial<Pick<DocumentRecord, 'groups' | 'groupsHidden'>>, taxonomy: TaxonomyLookup): string => `${r.revision}:${r.updatedAt}|${taxonomy.stampOf(r)}`;
+export const indexStamp = (r: Pick<DocumentRecord, 'revision' | 'updatedAt'> & StampRecord, taxonomy: TaxonomyLookup): string => `${r.revision}:${r.updatedAt}|${taxonomy.stampOf(r)}`;
 
 const usable = <T>(f: AiField<T> | undefined): T | undefined => (f && f.review.status !== 'rejected' ? f.value : undefined);
 
@@ -124,6 +151,7 @@ export async function buildIndexable(
     stampSuffix: taxonomy.stampOf(record),
     tagTerms: taxonomy.tagTerms([...tags, ...ancestors]),
     tagAncestors: ancestors,
+    tagWeights: taxonomy.weightsOf(record),
     typeLabel: taxonomy.typeLabel(record.type),
     venueName: taxonomy.venueName(record.ref.venueId),
     abstract: abstractOf(record, extraction),

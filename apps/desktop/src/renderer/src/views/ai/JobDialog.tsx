@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AI_LIMITS, type AiJobField, type Channels, type ReasoningLevel, type ResponseOf } from '@rl/core';
+import { AI_LIMITS, isHaikuModel, taggingModel, type AiJobField, type Channels, type ReasoningLevel, type ResponseOf } from '@rl/core';
 import { Dialog } from '../../components/Dialog';
 import { CheckField, ErrorNote } from '../../components/ui';
 import { useAiUi } from '../../lib/aiUi';
@@ -23,6 +23,14 @@ const REASONING: ReasoningLevel[] = ['low', 'medium', 'high'];
  * Bulk AI job (selection of the library, or one document): choose fields, model and reasoning, see what would go and
  * what it would cost (`jobs:estimate`, nothing is sent), then confirm (`jobs:start`). Progress follows in the status bar.
  */
+function tagModelOf(config: Parameters<typeof taggingModel>[0], fallback: string): string {
+  try {
+    return taggingModel(config, 'default');
+  } catch {
+    return fallback; // no Sonnet or Opus configured: the job's own refusal explains it
+  }
+}
+
 export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): void }) {
   const { t } = useTranslation();
   const { config } = useApp();
@@ -34,7 +42,9 @@ export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): vo
   const [fields, setFields] = useState<AiJobField[]>(['tags', 'description']);
   const [modelChoice, setModel] = useState<string | null>(null);
   const [reasoningChoice, setReasoning] = useState<ReasoningLevel | null>(null);
-  const model = modelChoice ?? config?.ai.defaultModel ?? models[0]?.id ?? '';
+  const fallback = config?.ai.defaultModel ?? models[0]?.id ?? '';
+  // Tags are never made with Haiku (D-579): a job that tags starts on the tagging model (Sonnet) unless the user picks another.
+  const model = modelChoice ?? (config && fields.includes('tags') && isHaikuModel(fallback) ? tagModelOf(config, fallback) : fallback);
   const reasoning = reasoningChoice ?? config?.ai.defaultReasoning ?? 'low';
   const [regenerate, setRegenerate] = useState(false);
   const [estimate, setEstimate] = useState<Estimate | null>(null);

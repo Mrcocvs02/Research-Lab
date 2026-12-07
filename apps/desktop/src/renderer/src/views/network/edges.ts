@@ -76,8 +76,10 @@ export interface EvEdge {
   a: string;
   b: string;
   e: number;
-  kinds: Array<'cites' | 'linked' | 'similar'>;
+  /** `tags`: an edge of the paper network (D-583), shown with the similarity until the Map has its own view of it (wave B). */
+  kinds: Array<'cites' | 'linked' | 'similar' | 'tags'>;
   w?: number | undefined;
+  weak?: boolean | undefined;
 }
 export type EdgeMode = 'selected' | 'strong' | 'none';
 export type EvFilter = Record<'cites' | 'linked' | 'similar', boolean>;
@@ -89,7 +91,7 @@ export const K_STRONG = 2;
 export function filterKinds(edges: readonly EvEdge[], on: EvFilter): EvEdge[] {
   const out: EvEdge[] = [];
   for (const e of edges) {
-    const kinds = e.kinds.filter((k) => on[k]);
+    const kinds = e.kinds.filter((k) => on[k === 'tags' ? 'similar' : k]);
     if (kinds.length > 0) out.push(kinds.length === e.kinds.length ? e : { ...e, kinds });
   }
   return out;

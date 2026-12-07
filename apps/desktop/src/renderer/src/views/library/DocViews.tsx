@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { groupTagLabel } from '@rl/core';
+import { groupTagLabel, snapRelevance } from '@rl/core';
 import { RlError } from '../../lib/rl-error';
 import { Button } from '../../components/Button';
 import { IconButton } from '../../components/IconButton';
@@ -65,6 +65,18 @@ export function TypeIcon({ path, large }: { path: string; large?: boolean }) {
         <path d="M15 1v6h6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
       <span className="type-ext">{ext.slice(0, 4).toUpperCase() || '·'}</span>
+    </span>
+  );
+}
+
+/** "Tag 0.8": the weight of the searched tag in the relevance order (D-593), text only. */
+function HitWeight({ w }: { w: number }) {
+  const { t, i18n } = useTranslation();
+  const value = w.toLocaleString(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const step = t(`tagMeta.steps.s${Math.round(snapRelevance(w) * 100)}`).toLocaleLowerCase(i18n.language);
+  return (
+    <span className="search-hit-weight" data-testid="search-hit-weight" title={t('library.hitWeightTitle', { step, value })}>
+      {t('library.hitWeight', { value })}
     </span>
   );
 }
@@ -252,6 +264,7 @@ const DocItem = memo(function DocItem({ row, view, selected, active, searching, 
             {formatSize(row.size)}
           </span>
         )}
+        {view === 'list' && searching && row.tagWeight !== undefined && <HitWeight w={row.tagWeight} />}
         <StudyBadge state={row.studyState} />
         {row.missing && <span className="badge badge-warn">{t('docs.missing')}</span>}
         {view === 'list' && actions}

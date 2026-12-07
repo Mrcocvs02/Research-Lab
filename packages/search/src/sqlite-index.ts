@@ -629,7 +629,8 @@ export class SqliteSearchIndex implements SearchIndex {
       else if (note) [field, snippet] = ['note', note];
       else if (annotation) [field, snippet] = ['annotation', annotation];
       else if (pages[0]) snippet = pages[0].snippet;
-      const hit = this.hitFromRow(row, score, field, snippet, m.weights?.get(id));
+      // T only means something in the relevance order (the score it weighs).
+      const hit = this.hitFromRow(row, score, field, snippet, sort === 'relevance' ? m.weights?.get(id) : undefined);
       if (pages.length > 0) {
         hit.page = pages[0]!.page;
         hit.pages = [...pages].sort((a, b) => a.page - b.page);

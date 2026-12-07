@@ -11,7 +11,8 @@ export interface BrowseState {
   sort: SortKey;
   /** Facet filters (authors, types, venues, study states, years); tags and folders live in the fields below. */
   filters: Omit<SearchFilters, 'tags' | 'tagsAny' | 'tagsExclude' | 'folders' | 'folder' | 'includeSubfolders'>;
-  tags: { include: string[]; exclude: string[]; mode: TagMode };
+  /** `minWeight`: the minimum weight of the included tags (D-593); only while some tag is included. */
+  tags: { include: string[]; exclude: string[]; mode: TagMode; minWeight?: number };
   /** Selected folder (relative path); '' = the library root; null = no folder chosen. */
   folder: string | null;
   includeSub: boolean;
@@ -53,6 +54,7 @@ export function planQuery(s: BrowseState): QueryPlan {
     // One tag is the same under "all" and "any".
     if (mode === 'any' && include.length > 1) filters.tagsAny = include;
     else filters.tags = include;
+    if (s.tags.minWeight !== undefined) filters.minTagWeight = s.tags.minWeight;
   }
   if (exclude.length > 0) filters.tagsExclude = exclude;
   if (s.folder !== null) {
@@ -86,5 +88,7 @@ export function setTagFilter(tags: BrowseState['tags'], id: string, as: 'include
   const exclude = tags.exclude.filter((t) => t !== id);
   if (as === 'include') include.push(id);
   if (as === 'exclude') exclude.push(id);
-  return { ...tags, include, exclude };
+  // The minimum weight applies to the included tags: it goes with the last of them.
+  const { minWeight, ...rest } = tags;
+  return include.length > 0 && minWeight !== undefined ? { ...rest, include, exclude, minWeight } : { ...rest, include, exclude };
 }

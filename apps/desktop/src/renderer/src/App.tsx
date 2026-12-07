@@ -21,7 +21,7 @@ import { useReviewDocs } from './shell/useReviewDocs';
 import { AppProvider, useApp } from './state/app-context';
 
 // No view is part of the first chunk (docs/RULES.md, lightness). The Library is the first screen: it starts loading with the app (see `App`).
-const LibraryView = lazyView(() => import('./views/library/LibraryView').then((m) => ({ default: m.LibraryView })), ['library']);
+const LibraryView = lazyView(() => import('./views/library/LibraryView').then((m) => ({ default: m.LibraryView })), ['library', 'tagMeta']);
 const Settings = lazyView(() => import('./settings/Settings').then((m) => ({ default: m.Settings })), ['settings', 'settings-wizard']);
 const ProjectsView = lazyView(() => import('./views/projects/ProjectsView').then((m) => ({ default: m.ProjectsView })), ['doc-projects-reader', 'mapExtras', 'projects']);
 // The reader (and pdf.js with it) loads the first time a document is opened in it.

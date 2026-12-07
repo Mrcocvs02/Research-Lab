@@ -739,3 +739,79 @@ describe('graph:family', () => {
     expect(some.items.length).toBeLessThanOrEqual(1);
   });
 });
+
+describe('graph:network (D-583)', () => {
+  const META = (relevance: number) => ({ relevance, model: 'import', at: NOW });
+  /** Four topics of 15 papers: a central concept of the topic, a second one, a minor shared one, plus a keyword and a deprecated tag. */
+  async function tagLibrary(weightOf: (i: number) => number = () => 1) {
+    const nodes = [
+      { id: 'kwroot', label: 'Keywords', family: 'keywords' },
+      { id: 'kw', label: 'Some keyword', parents: ['kwroot'] },
+      { id: 'old', label: 'Old tag', status: 'deprecated' },
+      ...Array.from({ length: 11 }, (_, c) => ({ id: `c${c}`, label: `Concept ${c}` })),
+    ];
+    await store.writeTaxonomy(taxonomyFileSchema.parse({ nodes }));
+    for (let i = 0; i < COUNT; i++) {
+      const t = i % 4;
+      const tags = [`c${t}`, `c${4 + t}`, `c${8 + (i % 3)}`, 'kw', 'old'];
+      const tagMeta = { [`c${t}`]: META(weightOf(i)), [`c${4 + t}`]: META(0.8), [`c${8 + (i % 3)}`]: META(0.4) };
+      await store.documents.put(record(i, { tags, tagMeta, tagOrigin: Object.fromEntries(Object.keys(tagMeta).map((k) => [k, 'import'])) }));
+    }
+    rt = makeRuntime();
+  }
+
+  it('computes the network in the engine with progress, then answers from the cache (memory, then the local file)', async () => {
+    await tagLibrary();
+    const call = harness();
+    const first = ok(await call('graph:network', {}));
+    expect(first.cached).toBe(false);
+    expect(first.mode).toBe('tags');
+    expect(first.papers).toBe(COUNT);
+    expect(first.edges.length).toBeGreaterThan(0);
+    const strengths = new Set(first.edges.map((e: { strength: string }) => e.strength));
+    for (const s of strengths) expect(['strong', 'moderate', 'weak']).toContain(s);
+    const concepts = new Set(first.edges.flatMap((e: { reasons: Array<{ conceptId: string }> }) => e.reasons.map((r) => r.conceptId)));
+    expect(concepts.has('kw') || concepts.has('old')).toBe(false);
+    expect(events.some((e) => e.channel === 'graph:networkProgress')).toBe(true);
+    await readFile(path.join(local, 'graph', 'lib-1', 'network.json'), 'utf8');
+
+    const t0 = performance.now();
+    const second = ok(await call('graph:network', {}));
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(second.cached).toBe(true);
+    expect(second.edges).toEqual(first.edges);
+    rt = makeRuntime(); // a fresh runtime has no memory: the file answers
+    expect(ok(await call('graph:network', {})).cached).toBe(true);
+    // A scope keeps only its papers.
+    const scoped = ok(await call('graph:network', { scope: { tagId: 'c0' } }));
+    expect(scoped.edges.every((e: { source: string; target: string }) => parseInt(e.source, 16) % 4 === 0 && parseInt(e.target, 16) % 4 === 0)).toBe(true);
+    expect(ok(await call('graph:networkCancel', {}))).toEqual({ cancelled: false });
+  });
+
+  it('computes again when a weight changes', async () => {
+    await tagLibrary();
+    const call = harness();
+    ok(await call('graph:network', {}));
+    await tagLibrary((i) => (i === 0 ? 0.6 : 1));
+    expect(ok(await call('graph:network', {})).cached).toBe(false);
+  });
+
+  it('composes the evidence with the network by the setting: tags replace the textual similarity, text keeps it', async () => {
+    await tagLibrary();
+    const call = harness();
+    ok(await call('graph:build', {}));
+    await whenBuilt(services);
+    const tags = ok(await call('graph:evidence', { strictness: 'wide' }));
+    expect(tags.edges.some((e: { kinds: string[] }) => e.kinds.includes('tags'))).toBe(true);
+    expect(tags.edges.some((e: { kinds: string[] }) => e.kinds.includes('similar'))).toBe(false);
+    await store.writeConfig({ ...config(), graph: { paperNetwork: 'text' } });
+    const text = ok(await call('graph:evidence', { strictness: 'wide' }));
+    expect(text.edges.some((e: { kinds: string[] }) => e.kinds.includes('tags'))).toBe(false);
+    expect(ok(await call('graph:network', {})).mode).toBe('text');
+    const a = tags.edges.find((e: { kinds: string[] }) => e.kinds.includes('tags'));
+    await store.writeConfig({ ...config(), graph: { paperNetwork: 'tags' } });
+    const path_ = ok(await call('graph:path', { a: a.a, b: a.b, strictness: 'normal' }));
+    expect(path_.steps.length).toBeGreaterThan(0);
+  });
+});
+

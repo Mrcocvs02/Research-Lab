@@ -84,7 +84,8 @@ describe('bulk AI job: estimate, confirm, progress', () => {
     expect(work.state.started).toHaveLength(0);
     // defaults of the library config
     expect(work.state.estimates[0]).toMatchObject({ kind: 'suggest', docIds: [D1, D2], fields: ['tags', 'description'], regenerate: false });
-    expect((screen.getByTestId('job-model') as HTMLSelectElement).value).toBe('claude-haiku-5-5');
+    // The library's default model is Haiku, which never tags (D-579): a job with tags starts on Sonnet.
+    expect((screen.getByTestId('job-model') as HTMLSelectElement).value).toBe('claude-sonnet-5-5');
   });
 
   it('asks for a new estimate when the fields, model or "propose again" change, and shows skipped documents', async () => {

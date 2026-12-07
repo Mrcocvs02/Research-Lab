@@ -6,8 +6,8 @@
       "en"
     ],
     "initialJsKB": 396,
-    "totalJsKB": 2490,
-    "totalKB": 2650,
+    "totalJsKB": 2530,
+    "totalKB": 2695,
     "readerResourcesKB": 2760,
     "chunkCapsKB": {
       "NoteRich": 16,
@@ -36,11 +36,14 @@
       "MapSelectionBar": 16,
       "BlockEdit": 16,
       "MacroAreas": 16,
-      "MapViews": 16
+      "MapViews": 16,
+      "NetworkReasons": 16,
+      "TagWeight": 16,
+      "AnnotationImport": 16
     }
   },
   "main": {
-    "entryJsKB": 1160,
+    "entryJsKB": 1164,
     "lazyJsKB": 770,
     "lazyChunkKB": 30,
     "lazyChunkOverrides": {

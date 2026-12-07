@@ -76,6 +76,8 @@ test('annotation import in the tag manager, search by minimum tag weight, weight
     await window.getByTestId('filter-include-input').fill(label);
     await window.locator(`[data-testid="tag-option"][data-tag="${tagId}"]`).click();
     await expect.poll(() => summaryCount(window), { timeout: 30_000 }).toBe(on.length);
+    // Picking a tag closes the popover: open it again for the minimum weight.
+    if (!(await window.getByTestId('tag-min-weight-0.8').isVisible())) await window.getByTestId('facet-chip-tags').locator('button').first().click();
     await window.getByTestId('tag-min-weight-0.8').click();
     await expect(window.getByTestId('filter-chip-min-weight')).toBeVisible();
     await expect.poll(() => summaryCount(window), { timeout: 30_000 }).toBe(heavy.length);

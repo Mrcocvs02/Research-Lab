@@ -1524,7 +1524,7 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
       const r = el?.getBoundingClientRect();
       return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
     };
-    window.__rlMapProbe = () => {
+    const probeFn = () => {
       const v = view.view.current;
       const { w, h } = view.size.current;
       const cv = view.canvas.current;
@@ -1541,8 +1541,10 @@ function BlocksCanvas({ blocks, evidence = [], edgeMode = 'selected', selected, 
         frame: { canvas: rect(cv), side: rect(document.querySelector('[data-testid="map-side"]')), strip: rect(document.querySelector('[data-testid="map-strip"]')) },
       };
     };
+    window.__rlMapProbe = probeFn;
     return () => {
-      delete window.__rlMapProbe;
+      // A Map that unmounts after the next one mounted must not take that one's probe away.
+      if (window.__rlMapProbe === probeFn) delete window.__rlMapProbe;
     };
   }, [bv, view]);
 

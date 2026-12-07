@@ -40,6 +40,12 @@
     "confirmMany": "Confirm: {{count}} proposals",
     "emptyTitle": "All done",
     "fromField": "From the field vocabulary",
-    "fromFieldHint": "This tag comes from the vocabulary of the field: accepting it links it to its concept and puts it in its place."
+    "fromFieldHint": "This tag comes from the vocabulary of the field: accepting it links it to its concept and puts it in its place.",
+    "weightGroup": "{{name}} · {{weight}}",
+    "ancestor": "↑ ancestor",
+    "ancestorHint": "Added because a narrower tag of this paper was proposed",
+    "tagDetails": "Details: aspect, role, excerpt",
+    "newTagAll": "All",
+    "newTagNone": "None"
   }
 }

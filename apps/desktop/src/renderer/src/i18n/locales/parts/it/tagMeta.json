@@ -1,0 +1,36 @@
+{
+  "tagMeta": {
+    "steps": {
+      "s100": "Principale",
+      "s80": "Centrale",
+      "s60": "Sostanziale",
+      "s40": "Minore",
+      "s20": "Menzione"
+    },
+    "aspects": {
+      "macro_area": "Area",
+      "object_of_study": "Oggetto di studio",
+      "specific_model": "Modello specifico",
+      "system_class": "Classe di sistema",
+      "phenomenon": "Fenomeno",
+      "methodology": "Metodo",
+      "theoretical_framework": "Quadro teorico",
+      "representation": "Rappresentazione",
+      "quantity": "Grandezza",
+      "target": "Obiettivo",
+      "platform_application": "Piattaforma o applicazione"
+    },
+    "roles": {
+      "central_object": "Oggetto centrale",
+      "method_proposed": "Metodo proposto",
+      "method_used": "Metodo usato",
+      "system_studied": "Sistema studiato",
+      "property_investigated": "Proprietà indagata",
+      "task_addressed": "Compito affrontato",
+      "background": "Contesto",
+      "comparator": "Confronto",
+      "benchmark_used": "Benchmark usato",
+      "other": "Altro"
+    }
+  }
+}

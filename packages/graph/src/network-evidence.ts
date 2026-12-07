@@ -11,6 +11,8 @@ export interface ComposedEdge extends Omit<EvidenceEdge, 'kinds'> {
   kinds: ComposedKind[];
   /** Set on a `tags` edge: true when the network calls it weak (shown only around the selected paper). */
   weak?: boolean;
+  /** Set on a `tags` edge: the network's strength (drawn by thickness and dash, D-587). */
+  strength?: 'strong' | 'moderate' | 'weak';
 }
 
 /** Papers need this many tags for the tag network to replace their textual similarity. */
@@ -42,9 +44,10 @@ export function composeEvidence(base: readonly EvidenceEdge[], net: Pick<Network
       prev.kinds.push('tags');
       prev.e = round(Math.min(1, prev.e + t.displayWeight));
       prev.weak = weak;
+      prev.strength = t.strength;
     } else {
       const [a, b] = t.source < t.target ? [t.source, t.target] : [t.target, t.source];
-      out.set(k, { a, b, e: t.displayWeight, kinds: ['tags'], weak });
+      out.set(k, { a, b, e: t.displayWeight, kinds: ['tags'], weak, strength: t.strength });
     }
   }
   return [...out.values()];

@@ -4,7 +4,7 @@ import type { Channels, RequestOf } from '@rl/core';
 import { EmptyState } from '../../components/EmptyState';
 import { Menu } from '../../components/Menu';
 import { Lazy, lazyView } from '../../components/Lazy';
-import { ErrorNote } from '../../components/ui';
+import { ErrorNote, ProgressBar } from '../../components/ui';
 import { useNotify } from '../../lib/notify';
 import { useChangeVersion, useLibraryEvents } from '../../lib/events';
 import { useApp } from '../../state/app-context';
@@ -24,7 +24,7 @@ import { AreaLegend, useAreaColors } from './AreaLegend';
 import { setLibraryIntent } from '../../lib/libraryIntent';
 import { GroupBy, NameFamilyButton, NameFamilyDialog } from './GroupBy';
 import { buildBlockView, type FamilyResponse } from './blocksDraw';
-import { filterKinds, type EdgeMode, type EvEdge, type EvFilter } from './edges';
+import { filterKinds, isTags, type EdgeMode, type EvEdge, type EvFilter } from './edges';
 import { MapSide, MapStrip, useWide, type EvidenceControls, type SideBlock, type Strictness } from './MapSide';
 import { bumpFamilyNames, clearShare, familyLabel, macroPillKind, NONE_FAMILY, useFamilies, useFamily, useFamilyRev } from './grouping';
 import { areaFallback, assignAreaSlots, loadAreaMemo, saveAreaMemo } from './areaColors';
@@ -93,7 +93,7 @@ const readOff = (): string[] => {
 /** The map tab: scope, level, the canvas, the legend of clusters and the labels by Claude. */
 export function MapPanel({ active, status, mapVersion, scopes, selected, onSelect: onSelectRaw, onMapChanged, onRead, onExplore, onVicinity, onBuild, onInfo, highlight, light, onPath, request, onViewOpened }: Props) {
   const { t } = useTranslation();
-  const { openExport } = useAiUi();
+  const { openExport, goTo } = useAiUi();
   const [kind, setKind] = useState<ScopeKind>('all');
   const [value, setValue] = useState('');
   const [level, setLevel] = useState(0);
@@ -224,23 +224,47 @@ export function MapPanel({ active, status, mapVersion, scopes, selected, onSelec
   const blocks = blocksView && blocksView.ids.length > 0 ? { view: blocksView, keep } : null;
   const editable = !!effective && editableFamily(effective) && !!blocksView;
   // Evidence between papers (D-499): the threshold of the library and at most 5 edges per paper; the chips and the mode choose what is drawn.
-  const [edgeMode, setEdgeMode] = useChoice<EdgeMode>('rl.map.edges', 'selected', ['selected', 'strong', 'none']);
+  const [savedEdgeMode, setEdgeMode] = useChoice<EdgeMode, null>('rl.map.edges', null, ['selected', 'strong', 'none']);
   const [strict, setStrict] = useChoice<Strictness>('rl.map.strict', 'normal', ['strict', 'normal', 'wide']);
   const [kCites, setKCites] = useLocalFlag('rl.map.ev.cites', true);
   const [kLinked, setKLinked] = useLocalFlag('rl.map.ev.links', true);
   const [kSimilar, setKSimilar] = useLocalFlag('rl.map.ev.similar', true);
   const [evidence, setEvidence] = useState<{ tau: number; edges: EvEdge[] } | null>(null);
+  // The paper network (D-589): a progress row only when progress events arrive while the evidence waits; after a cancel the Map keeps
+  // the base edges and asks with `skipNetwork` until "Compute the network" (a change of library starts over).
+  const paperNetwork = app.config?.graph?.paperNetwork;
+  const [netProgress, setNetProgress] = useState<{ done: number; total: number; cancelling: boolean } | null>(null);
+  const [netCancelled, setNetCancelled] = useState(false);
+  useEffect(() => setNetCancelled(false), [app.activeLibraryId]);
   useEffect(() => {
     if (!usable) return;
     let live = true;
-    rl.invoke('graph:evidence', { ...(scope ? { scope } : {}), strictness: strict }).then(
-      (r) => live && setEvidence(r),
-      () => live && setEvidence(null),
+    const off = rl.on('graph:networkProgress', (p) => live && setNetProgress((o) => ({ done: p.done, total: p.total, cancelling: o?.cancelling ?? false })));
+    const done = () => {
+      off();
+      if (live) setNetProgress(null);
+    };
+    rl.invoke('graph:evidence', { ...(scope ? { scope } : {}), strictness: strict, ...(netCancelled ? { skipNetwork: true } : {}) }).then(
+      (r) => {
+        done();
+        if (!live) return;
+        setEvidence(r);
+        if (r.networkCancelled) setNetCancelled(true);
+      },
+      () => {
+        done();
+        if (live) setEvidence(null);
+      },
     );
     return () => {
       live = false;
+      off();
+      setNetProgress(null);
     };
-  }, [usable, scope, strict, mapVersion, status.documents, status.pending, status.builtAt]);
+  }, [usable, scope, strict, mapVersion, status.documents, status.pending, status.builtAt, paperNetwork, netCancelled]);
+  const hasTags = useMemo(() => evidence?.edges.some(isTags) ?? false, [evidence]);
+  // No choice saved (D-587): the overview when the scope uses the tag network, else the edges of the selected paper.
+  const edgeMode: EdgeMode = savedEdgeMode ?? (hasTags ? 'strong' : 'selected');
   const kinds = useMemo<EvFilter>(() => ({ cites: kCites, linked: kLinked, similar: kSimilar }), [kCites, kLinked, kSimilar]);
   const edges = useMemo(() => filterKinds(evidence?.edges ?? [], kinds), [evidence, kinds]);
 
@@ -634,7 +658,31 @@ export function MapPanel({ active, status, mapVersion, scopes, selected, onSelec
 
   const sideBlocks: SideBlock[] = !freeMode && blocks ? blocks.view.blocks.map((b) => ({ id: b.id, label: b.label, count: b.count, tint: b.tint })) : [];
   const shown = !freeMode && blocks ? blocks.view.ids.length : (map?.n ?? 0);
-  const controls: EvidenceControls = { mode: edgeMode, setMode: setEdgeMode, kinds, setKind: (k, on) => (k === 'cites' ? setKCites(on) : k === 'linked' ? setKLinked(on) : setKSimilar(on)), strict, setStrict, tau: evidence?.tau ?? null };
+  const controls: EvidenceControls = { mode: edgeMode, setMode: setEdgeMode, kinds, setKind: (k, on) => (k === 'cites' ? setKCites(on) : k === 'linked' ? setKLinked(on) : setKSimilar(on)), strict, setStrict, tau: evidence?.tau ?? null, net: hasTags, onNetSettings: () => goTo('settings', { focus: 'paperNetwork' }) };
+  const netRow = netProgress ? (
+    <div className="map-net-row" role="status" data-testid="map-net-progress">
+      <span>{t('network.blocks.netProgress')}</span>
+      <ProgressBar value={netProgress.done} max={netProgress.total} label={t('network.blocks.netProgress')} />
+      <button
+        type="button"
+        disabled={netProgress.cancelling}
+        onClick={() => {
+          setNetProgress((o) => o && { ...o, cancelling: true });
+          void rl.invoke('graph:networkCancel', {}).catch(() => {});
+        }}
+        data-testid="map-net-cancel"
+      >
+        {netProgress.cancelling ? t('network.blocks.netCancelling') : t('network.blocks.netCancel')}
+      </button>
+    </div>
+  ) : netCancelled ? (
+    <div className="map-net-row" role="status" data-testid="map-net-cancelled">
+      <span>{t('network.blocks.netCancelled')}</span>
+      <button type="button" onClick={() => setNetCancelled(false)} data-testid="map-net-retry">
+        {t('network.blocks.netRetry')}
+      </button>
+    </div>
+  ) : null;
   const noMapReason = t('network.noMapTitle');
   // The blocks "Move to..." offers: every block but "Other", and "No value" even when no paper is in it yet.
   const menuBlocks = useMemo(() => {
@@ -829,7 +877,12 @@ export function MapPanel({ active, status, mapVersion, scopes, selected, onSelec
         <div className={wide ? 'map-body has-side' : 'map-body'} onKeyDown={onBlockKey} onContextMenu={onBlockContext}>
           <div className="map-stage" ref={stage}>
             {!wide && (selbar ?? <MapStrip blocks={sideBlocks} legend={legend} controls={controls} count={shown} extra={family === 'auto' || extras.sideSections ? <>{family === 'auto' ? <NameFamilyButton onClick={() => setStripNaming(true)} /> : null}{extras.sideSections}</> : undefined} onLight={(id) => handle.current?.light(id)} onFly={(id) => handle.current?.focusCluster(id)} />)}
-            {pill && <div className="map-notes">{pill}</div>}
+            {(pill || netRow) && (
+              <div className="map-notes">
+                {netRow}
+                {pill}
+              </div>
+            )}
             {!freeMode && !blocks && !fam ? (
               <div className="map-wrap map-loading" role="status" data-testid="map-blocks-loading">
                 {t('network.blocks.loading')}
@@ -981,8 +1034,8 @@ export function MapPanel({ active, status, mapVersion, scopes, selected, onSelec
 }
 
 /** A string choice kept in localStorage as a per-viewer convenience (an unknown stored value falls back to the default). */
-function useChoice<T extends string>(key: string, initial: T, allowed: readonly T[]): [T, (v: T) => void] {
-  const [value, setValue] = useState<T>(() => {
+function useChoice<T extends string, I extends T | null = T>(key: string, initial: I, allowed: readonly T[]): [T | I, (v: T) => void] {
+  const [value, setValue] = useState<T | I>(() => {
     try {
       const raw = window.localStorage.getItem(key) as T | null;
       return raw && allowed.includes(raw) ? raw : initial;

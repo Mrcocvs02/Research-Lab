@@ -76,12 +76,15 @@ export interface EvEdge {
   a: string;
   b: string;
   e: number;
-  /** `tags`: an edge of the paper network (D-583), shown with the similarity until the Map has its own view of it (wave B). */
+  /** `tags`: an edge of the paper network (D-583), filtered with the similarity chip; its `strength` sets the stroke (D-587). */
   kinds: Array<'cites' | 'linked' | 'similar' | 'tags'>;
   w?: number | undefined;
   weak?: boolean | undefined;
+  strength?: 'strong' | 'moderate' | 'weak' | undefined;
 }
 export type EdgeMode = 'selected' | 'strong' | 'none';
+/** Strokes of the network edges by strength (D-587): thickness and dash, never the colour alone; the Map and its legend share them. */
+export const NET_STROKE: Record<'strong' | 'moderate' | 'weak', { w: number; dash: number[] }> = { strong: { w: 2.4, dash: [] }, moderate: { w: 1.3, dash: [] }, weak: { w: 1, dash: [1.5, 3.5] } };
 export type EvFilter = Record<'cites' | 'linked' | 'similar', boolean>;
 /** Edges of the selected or hovered paper, and the degree allowed to each paper in the "strong" mode. */
 export const K_SELECTED = 5;
@@ -106,17 +109,43 @@ export function adjacency(edges: readonly EvEdge[]): Map<string, EvEdge[]> {
   return adj;
 }
 
+export const isTags = (e: EvEdge): boolean => e.kinds.includes('tags');
+/** A weak edge of the network that is neither a citation nor a link: never "weak" for those (D-587). */
+export const weakOnly = (e: EvEdge): boolean => e.weak === true && !e.kinds.includes('cites') && !e.kinds.includes('linked');
+
+/** Around the papers in focus (selected, hovered, keyboard cursor): the k = 5 strongest edges of each plus all of its network edges, weak included, no cap (D-587). */
+export function focusEdges(adj: ReadonlyMap<string, readonly EvEdge[]>, focus: ReadonlyArray<string | null>): EvEdge[] {
+  const out = new Set<EvEdge>();
+  for (const id of focus) {
+    if (!id) continue;
+    const list = adj.get(id) ?? [];
+    for (const e of list.slice(0, K_SELECTED)) out.add(e);
+    for (const e of list) if (isTags(e)) out.add(e);
+  }
+  return [...out];
+}
+
+/** The overview (D-587): the network edges that are not weak only, plus the strong rule over the edges without `tags`. */
+export function overviewEdges(adj: ReadonlyMap<string, readonly EvEdge[]>): EvEdge[] {
+  const out = new Set<EvEdge>();
+  const rest = new Map<string, EvEdge[]>();
+  for (const [id, list] of adj) {
+    const r: EvEdge[] = [];
+    for (const e of list) if (!isTags(e)) r.push(e);
+    else if (!weakOnly(e)) out.add(e);
+    rest.set(id, r);
+  }
+  for (const e of selectEdges('strong', rest, [])) out.add(e);
+  return [...out];
+}
+
 /**
- * What to draw (section 19.2.3): `selected` the k = 5 strongest edges of the selected and of the hovered paper; `strong` an edge only when it is among
+ * What to draw (section 19.2.3): `selected` the edges around the papers in focus (`focusEdges`); `strong` an edge only when it is among
  * the first k = 2 of both its ends (degree at most 2); `none` nothing.
  */
 export function selectEdges(mode: EdgeMode, adj: ReadonlyMap<string, readonly EvEdge[]>, focus: ReadonlyArray<string | null>): EvEdge[] {
   if (mode === 'none') return [];
-  if (mode === 'selected') {
-    const out = new Set<EvEdge>();
-    for (const id of focus) if (id) for (const e of (adj.get(id) ?? []).slice(0, K_SELECTED)) out.add(e);
-    return [...out];
-  }
+  if (mode === 'selected') return focusEdges(adj, focus);
   const top = new Map<string, Set<EvEdge>>();
   for (const [id, list] of adj) top.set(id, new Set(list.slice(0, K_STRONG)));
   const out = new Set<EvEdge>();

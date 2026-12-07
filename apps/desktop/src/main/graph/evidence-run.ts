@@ -1,4 +1,4 @@
-import type { DocumentId } from '@rl/core';
+import { AppError, type DocumentId } from '@rl/core';
 import { buildEvidence, composeEvidence, findPath, neighborsOf, similarityThreshold, topWeights, type ComposedEdge, type EvidenceInput, type Strictness } from '@rl/graph';
 import { readLinks } from '../features/doclinks/store.js';
 import type { MainServices } from '../ipc/handlers/services.js';
@@ -74,12 +74,19 @@ async function gather(s: MainServices, scope: Scope): Promise<Gathered> {
 const tauOf = (g: Gathered, strictness: Strictness): number => similarityThreshold(g.weights, strictness, g.docs);
 
 /** `graph:evidence`: the threshold and the edges (at most 5 per paper, plus the network's own when the scope uses it). */
-export async function runEvidence(s: MainServices, req: { scope?: Scope; strictness: Strictness }): Promise<{ tau: number; edges: ComposedEdge[] }> {
+export async function runEvidence(s: MainServices, req: { scope?: Scope; strictness: Strictness; skipNetwork?: boolean | undefined }): Promise<{ tau: number; edges: ComposedEdge[]; networkCancelled?: boolean }> {
   const g = await gather(s, req.scope);
   const tau = tauOf(g, req.strictness);
   const edges = buildEvidence(g.input, tau);
-  const net = await scopedNetwork(s, req.scope, true);
-  return { tau, edges: net ? composeEvidence(edges, net.result, net.tagged) : edges };
+  if (req.skipNetwork) return { tau, edges };
+  try {
+    const net = await scopedNetwork(s, req.scope, true);
+    return { tau, edges: net ? composeEvidence(edges, net.result, net.tagged) : edges };
+  } catch (e) {
+    // Cancelled by the user (D-589): the Map keeps citations, links and textual similarity.
+    if (e instanceof AppError && e.code === 'CANCELLED') return { tau, edges, networkCancelled: true };
+    throw e;
+  }
 }
 
 /** `graph:path`: the shortest chain of evidence from a paper to another, over the whole library (over the composed edges). */

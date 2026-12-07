@@ -1175,3 +1175,49 @@
 .map-strip-blocks > .legend .area-strip {
   width: 48px;
 }
+/* Wave B of tagging v2 (D-587..D-589): legend of the edges, the row of the paper network, the reasons of the links. */
+.map-edge-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-small, 13px);
+}
+.map-edge-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-legend-sample {
+  flex-shrink: 0;
+}
+.map-net-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.map-net-row .progress {
+  flex: 1 1 120px;
+}
+.net-reason-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.net-reason-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.net-reason-concepts {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+}

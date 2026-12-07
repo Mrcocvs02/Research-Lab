@@ -5,7 +5,7 @@ import { Segmented } from '../../components/Segmented';
 import { useResizable } from '../../lib/useResizable';
 import { safeText } from '../library/safeText';
 import { ChipPop } from './NetChrome';
-import type { EdgeMode, EvFilter } from './edges';
+import { NET_STROKE, type EdgeMode, type EvFilter } from './edges';
 
 /** The frame of the Map outside the canvas (D-498, section 19.2.6): a side column from 1440 px, a strip of one line above the canvas below it. */
 export const WIDE_PX = 1440;
@@ -40,6 +40,38 @@ export interface EvidenceControls {
   setStrict(s: Strictness): void;
   /** The threshold of the library (null while it is not known). */
   tau: number | null;
+  /** The evidence holds edges of the paper network (D-587): the legend shows the strengths, the row of the network its mode. */
+  net: boolean;
+  /** "Change": the setting `graph.paperNetwork` (D-595). */
+  onNetSettings(): void;
+}
+
+/** A 20 x 8 sample of a stroke, the same as on the canvas (thickness and dash carry the strength, never the colour alone). */
+const Sample = ({ w, dash = [], color, dot = false }: { w: number; dash?: number[]; color: string; dot?: boolean }) => (
+  <svg width="20" height="8" aria-hidden="true" className="map-legend-sample">
+    <line x1="1" y1="4" x2={dot ? 16 : 19} y2="4" stroke={color} strokeWidth={w} strokeDasharray={dash.join(' ') || undefined} strokeLinecap={dash.length > 0 && dash[0]! < 2 ? 'round' : 'butt'} />
+    {dot && <circle cx="17" cy="4" r="2.5" fill={color} />}
+  </svg>
+);
+
+/** The legend of the edges (D-587): the network strengths only when the evidence has them. */
+function EdgeLegend({ net }: { net: boolean }) {
+  const { t } = useTranslation();
+  const item = (id: string, sample: ReactNode, text: string) => (
+    <li key={id} data-testid={`map-edge-legend-${id}`}>
+      {sample}
+      <span>{text}</span>
+    </li>
+  );
+  const muted = 'var(--text-muted)';
+  return (
+    <ul className="map-edge-legend" data-testid="map-edge-legend">
+      {net && (['strong', 'moderate', 'weak'] as const).map((k) => item(k, <Sample w={NET_STROKE[k].w} dash={NET_STROKE[k].dash} color={muted} />, t(`network.blocks.legend.${k}`)))}
+      {item('similar', <Sample w={1} dash={[4, 4]} color={muted} />, t('network.blocks.legend.similar'))}
+      {item('cites', <Sample w={1.5} color="currentColor" dot />, t('network.blocks.legend.cites'))}
+      {item('linked', <Sample w={1.8} color="var(--accent)" dot />, t('network.blocks.legend.linked'))}
+    </ul>
+  );
 }
 
 const token = (tint: number): string => `var(--area-${tint < 7 ? tint + 1 : 'other'})`;
@@ -70,13 +102,22 @@ function Controls({ c, count }: { c: EvidenceControls; count: number }) {
         <span data-testid="map-edges-mode" className="visually-hidden">
           {c.mode}
         </span>
+        <EdgeLegend net={c.net} />
+        {c.net && (
+          <p className="hint" data-testid="map-net-mode">
+            {t('network.blocks.netMode')}{' '}
+            <button type="button" className="link" onClick={c.onNetSettings} data-testid="map-net-settings">
+              {t('network.blocks.netChange')}
+            </button>
+          </p>
+        )}
       </div>
       <div className="map-ctl">
         <span className="map-ctl-title">{t('network.blocks.evidence')}</span>
         <div className="map-chips">
           {chip('cites', 'map-ev-citations', t('network.blocks.evCites'))}
           {chip('linked', 'map-ev-links', t('network.blocks.evLinks'))}
-          {chip('similar', 'map-ev-similar', t('network.blocks.evSimilar'))}
+          {chip('similar', 'map-ev-similar', c.net ? t('network.blocks.evConcepts') : t('network.blocks.evSimilar'))}
         </div>
       </div>
       <div className="map-ctl" data-testid="map-threshold">

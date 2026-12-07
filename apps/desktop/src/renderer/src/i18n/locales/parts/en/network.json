@@ -443,7 +443,48 @@
       "strict": "Strict",
       "normal": "Normal",
       "wide": "Wide",
-      "count": "{{count}} papers"
+      "count": "{{count}} papers",
+      "evConcepts": "Concepts and text",
+      "netMode": "Paper network: by concepts (tags) ·",
+      "netChange": "Change",
+      "legend": {
+        "strong": "Strong",
+        "moderate": "Moderate",
+        "weak": "Weak · only around the paper in focus",
+        "similar": "Similar text",
+        "cites": "Citation",
+        "linked": "Your link"
+      },
+      "linkWith": {
+        "strong": "strong link with the selected paper",
+        "moderate": "moderate link with the selected paper",
+        "weak": "weak link with the selected paper"
+      },
+      "netProgress": "Computing the paper network…",
+      "netCancel": "Cancel",
+      "netCancelling": "Cancelling…",
+      "netCancelled": "Paper network cancelled: citations, links and text similarity are shown.",
+      "netRetry": "Compute the network"
+    },
+    "netReasons": {
+      "title_one": "Linked by concepts ({{count}})",
+      "title_other": "Linked by concepts ({{count}})",
+      "scope": "In the network of the whole library",
+      "star": "★ = anchor: a rare concept, central in both papers.",
+      "pending": "The paper network is not ready yet: it is computed when the Map opens.",
+      "none": "No link by concepts (few shared tags).",
+      "strong": "Strong",
+      "moderate": "Moderate",
+      "weak": "Weak",
+      "group": {
+        "strong": "Strong",
+        "moderate": "Moderate",
+        "weak": "Weak · exploration"
+      },
+      "aria": "relevance {{here}} here and {{there}} in the other paper",
+      "anchor": "anchor: a rare concept, central in both",
+      "papers_one": "in {{count}} paper",
+      "papers_other": "in {{count}} papers"
     }
   }
 }

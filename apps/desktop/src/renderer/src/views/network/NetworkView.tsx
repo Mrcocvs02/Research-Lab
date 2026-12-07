@@ -40,6 +40,7 @@ import './network.css';
 import './vicinity.css';
 
 const ModelOptions = lazyView(() => import('./ModelOptions').then((m) => ({ default: m.ModelOptions })), ['network']);
+const NetworkReasons = lazyView(() => import('./NetworkReasons').then((m) => ({ default: m.NetworkReasons })), ['network']);
 const TABS = ['map', 'network', 'explore', 'surprising'] as const;
 type Tab = (typeof TABS)[number];
 const PHASES: Phase[] = ['vectors', 'similarity', 'clusters', 'layout'];
@@ -128,6 +129,9 @@ function DocDetail({ docId, onClose, onNetwork, onPathStart, tagLabel, onOpenDoc
           {t('mapEdit.hint')}
         </p>
       )}
+      <Lazy>
+        <NetworkReasons docId={docId} onOpen={onOpenDoc} />
+      </Lazy>
       <h3>{t('network.similar.title')}</h3>
       <SimilarPanel docId={docId} tagLabel={tagLabel} onOpen={onOpenDoc} />
     </aside>

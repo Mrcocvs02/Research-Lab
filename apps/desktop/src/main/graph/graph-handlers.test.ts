@@ -813,5 +813,42 @@ describe('graph:network (D-583)', () => {
     const path_ = ok(await call('graph:path', { a: a.a, b: a.b, strictness: 'normal' }));
     expect(path_.steps.length).toBeGreaterThan(0);
   });
+
+  it('with paper never computes: pending without a cache, the edges of that paper with it (D-588)', async () => {
+    await tagLibrary();
+    const call = harness();
+    const none = ok(await call('graph:network', { paper: hex(0) }));
+    expect(none).toMatchObject({ pending: true, edges: [], mode: 'tags' });
+    expect(events.some((e) => e.channel === 'graph:networkProgress')).toBe(false);
+    const all = ok(await call('graph:network', {}));
+    const mine = ok(await call('graph:network', { paper: hex(0) }));
+    expect(mine.pending).toBeUndefined();
+    expect(mine.edges.length).toBeGreaterThan(0);
+    expect(mine.edges.every((e: { source: string; target: string }) => e.source === hex(0) || e.target === hex(0))).toBe(true);
+    expect(mine.edges.length).toBe(all.edges.filter((e: { source: string; target: string }) => e.source === hex(0) || e.target === hex(0)).length);
+  });
+
+  it('evidence: skipNetwork leaves the network alone; a cancel gives the base edges with networkCancelled (D-589)', async () => {
+    await tagLibrary();
+    const call = harness();
+    let started = 0;
+    (services as { graphEngine?: unknown }).graphEngine = () => ({
+      network: (_a: unknown, hooks: { signal: AbortSignal }) =>
+        new Promise((_r, reject) => {
+          started++;
+          hooks.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        }),
+    });
+    const skipped = ok(await call('graph:evidence', { strictness: 'wide', skipNetwork: true }));
+    expect(started).toBe(0);
+    expect(skipped.networkCancelled).toBeUndefined();
+    const pending = call('graph:evidence', { strictness: 'wide' });
+    while (started === 0) await new Promise((r) => setTimeout(r, 5));
+    expect(ok(await call('graph:networkCancel', {}))).toEqual({ cancelled: true });
+    const cancelled = ok(await pending);
+    expect(cancelled.networkCancelled).toBe(true);
+    expect(cancelled.edges).toEqual(skipped.edges);
+    expect(cancelled.edges.some((e: { kinds: string[] }) => e.kinds.includes('tags'))).toBe(false);
+  });
 });
 

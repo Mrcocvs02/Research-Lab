@@ -68,10 +68,14 @@ function buildWhere(f: SearchFilters | undefined, t: TextFilters | undefined): W
     cond.push(`EXISTS (SELECT 1 FROM ${table} x WHERE x.doc = d.id AND ${inner})`);
     params.push(...p);
   };
-  // A tag filter matches the document's tags (implications already expanded) and ancestors of them (`up` rows).
-  for (const tag of f?.tags ?? []) exists('doc_tag', 'x.tag = ?', tag.toLowerCase());
+  // A tag filter matches the document's tags (implications already expanded) and ancestors of them (`up` rows, whose weight is
+  // already reduced by distance). `minTagWeight` (D-593) asks each required tag, or one of the `tagsAny`, to weigh at least that much.
+  const minW = f?.minTagWeight;
+  const weighs = minW === undefined ? '' : ' AND x.weight >= ?';
+  const w: Param[] = minW === undefined ? [] : [minW - 1e-9];
+  for (const tag of f?.tags ?? []) exists('doc_tag', `x.tag = ?${weighs}`, tag.toLowerCase(), ...w);
   const any = (f?.tagsAny ?? []).map((x) => x.toLowerCase());
-  if (any.length) exists('doc_tag', `x.tag IN (${any.map(() => '?').join(',')})`, ...any);
+  if (any.length) exists('doc_tag', `x.tag IN (${any.map(() => '?').join(',')})${weighs}`, ...any, ...w);
   const none = (f?.tagsExclude ?? []).map((x) => x.toLowerCase());
   if (none.length) {
     cond.push(`NOT EXISTS (SELECT 1 FROM doc_tag x WHERE x.doc = d.id AND x.tag IN (${none.map(() => '?').join(',')}))`);
@@ -196,6 +200,8 @@ interface Matches {
   docLevel: Set<number>;
   /** List mode, relevance order: tag weight T of each document by the tag filters (null: no tag filter or no weights). */
   listWeight: Where | null;
+  /** Text mode: tag weight T of the scored documents that have one. */
+  weights?: Map<number, number>;
 }
 
 export class SqliteSearchIndex implements SearchIndex {
@@ -481,8 +487,8 @@ export class SqliteSearchIndex implements SearchIndex {
       docLevel.add(r.id);
     }
     for (const r of pageRows) scores.set(r.d, (scores.get(r.d) ?? 0) + PAGE_SCORE_WEIGHT * r.s);
-    if (scores.size > 0) this.weighScores(scores, tagWeightSql(query.filters, parsed.filters), parsed.words);
-    return { mode: 'text', where, match: parsed.match, scored: [...scores].map(([id, score]) => ({ id, score })), docLevel, listWeight: null };
+    const tw = scores.size > 0 ? this.weighScores(scores, tagWeightSql(query.filters, parsed.filters), parsed.words) : new Map<number, number>();
+    return { mode: 'text', where, match: parsed.match, scored: [...scores].map(([id, score]) => ({ id, score })), docLevel, listWeight: null, weights: tw };
   }
 
   /** True when some tag has a weight other than 1: without weights a filter-only list keeps the title order. */
@@ -494,7 +500,7 @@ export class SqliteSearchIndex implements SearchIndex {
    * score x (1 + 0.5 T): T from the tag filters when there are any, else the best weight of the document's own tags whose
    * words contain every word of the text (0 when no tag of the document does: a tag of low relevance still counts, never against).
    */
-  private weighScores(scores: Map<number, number>, byFilters: Where | null, words: string[]): void {
+  private weighScores(scores: Map<number, number>, byFilters: Where | null, words: string[]): Map<number, number> {
     const idsJson = JSON.stringify([...scores.keys()]);
     let rows: Array<{ id: number; t: number | null }>;
     if (byFilters) {
@@ -511,6 +517,7 @@ export class SqliteSearchIndex implements SearchIndex {
     } else rows = [];
     const t = new Map(rows.map((r) => [r.id, r.t ?? 0]));
     for (const [id, s] of scores) scores.set(id, s * (1 + TAG_WEIGHT_SHARE * (t.get(id) ?? 0)));
+    return t;
   }
 
   /** List mode: SELECT extra, ORDER BY and their parameters (relevance = by tag weight, then by title). */
@@ -533,7 +540,7 @@ export class SqliteSearchIndex implements SearchIndex {
       const rows = db
         .prepare(`SELECT d.*${o.select} FROM docs d ${cond} ORDER BY ${o.order} LIMIT ? OFFSET ?`)
         .all(...o.params, ...m.where.params, limit, offset) as unknown as DocRow[];
-      return { total, hits: rows.map((r) => this.hitFromRow(r, 0, 'title', '')) };
+      return { total, hits: rows.map((r) => this.hitFromRow(r, 0, 'title', '', (r as DocRow & { tw?: number | null }).tw)) };
     }
 
     const sort: SearchSort = query.sort ?? 'relevance';
@@ -622,7 +629,7 @@ export class SqliteSearchIndex implements SearchIndex {
       else if (note) [field, snippet] = ['note', note];
       else if (annotation) [field, snippet] = ['annotation', annotation];
       else if (pages[0]) snippet = pages[0].snippet;
-      const hit = this.hitFromRow(row, score, field, snippet);
+      const hit = this.hitFromRow(row, score, field, snippet, m.weights?.get(id));
       if (pages.length > 0) {
         hit.page = pages[0]!.page;
         hit.pages = [...pages].sort((a, b) => a.page - b.page);
@@ -632,8 +639,9 @@ export class SqliteSearchIndex implements SearchIndex {
     return { total: m.scored.length, hits };
   }
 
-  private hitFromRow(r: DocRow, score: number, field: SearchResultHit['field'], snippet: string): SearchResultHit {
+  private hitFromRow(r: DocRow, score: number, field: SearchResultHit['field'], snippet: string, tagWeight?: number | null): SearchResultHit {
     return {
+      ...(tagWeight ? { tagWeight } : {}),
       docId: r.doc_id,
       score,
       field,

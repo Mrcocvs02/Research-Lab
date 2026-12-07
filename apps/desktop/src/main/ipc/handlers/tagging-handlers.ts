@@ -22,4 +22,5 @@ export const taggingHandlers = (s: MainServices): DomainHandlers<'tagging'> => (
   'tagging:deepen': async (r) => (await feature()).startTagging(s, { docIds: [r.docId], confirmed: r.confirmed }, true),
   'tagging:importPreview': async (r) => (await importer()).previewImport(await s.runtime.require(), approvedPaths(s, r.paths)),
   'tagging:import': async (r) => (await importer()).runImport(s, await s.runtime.require(), approvedPaths(s, r.paths)),
+  'tagging:setWeight': async (r) => (await feature()).setTagWeight(s, await s.runtime.require(), r),
 });

@@ -152,6 +152,18 @@ describe('tagging:start', () => {
     expect(progress.at(-1)).toMatchObject({ state: 'done', done: 2, total: 2 });
   });
 
+  it('the default mock answers the tagging schema: 44 tags, the candidate reused, the rest new, quotes from the text', async () => {
+    script = {};
+    ok(await harness()('tagging:start', { docIds: [hex(1)], confirmed: true }));
+    await whenTaggingIdle();
+    const r = await get(1);
+    expect(r.ai.suggestedTags?.value).toContain('tn');
+    const newTags = r.ai.suggestedNewTags?.value ?? [];
+    expect(newTags.length).toBeGreaterThan(20);
+    expect(newTags.every((t) => t.meta?.evidence?.quote)).toBe(true);
+    expect(new Set(newTags.map((t) => t.weight)).size).toBe(5);
+  });
+
   it('refuses an answer out of schema and writes nothing', async () => {
     script = { structuredFn: () => ({ summary: 's', tags: [{ label: 'x' }] }) };
     ok(await harness()('tagging:start', { docIds: [hex(1)], confirmed: true }));

@@ -7,10 +7,10 @@ import { openActivity, rows } from './helpers/ui';
 /**
  * Phase 4 (wave 4.2) criterion, with the mock provider (`RL_AI_PROVIDER=mock`, no network): the whole library is
  * enabled for the AI from the root entry of the folder tree; a bulk job on the selection shows its estimate, asks for
- * a confirmation and proposes tags and descriptions; the review accepts part of the tags (they become the user's
+ * a confirmation and proposes tags (through tagging v2, D-592) and descriptions (through the AI job); the review accepts part of the tags (they become the user's
  * tags), undo brings the proposal back, a description is rejected, and the statistics count what was accepted.
  */
-const CHANNELS = ['jobs:estimate', 'jobs:start', 'review:list', 'review:decide', 'review:stats', 'taxonomy:apply'];
+const CHANNELS = ['jobs:estimate', 'jobs:start', 'tagging:estimate', 'tagging:start', 'review:list', 'review:decide', 'review:stats', 'taxonomy:apply'];
 const MOCK = { RL_AI_PROVIDER: 'mock' };
 
 interface TaxView { revision: number; nodes: { id: string; label: string }[] }
@@ -58,11 +58,15 @@ test('bulk AI job with estimate and confirmation, review with partial accept, un
     await expect(dialog.getByTestId('job-field-tags')).toBeChecked();
     await expect(dialog.getByTestId('job-field-description')).toBeChecked();
     await expect(dialog.getByTestId('job-to-send')).toContainText(String(total), { timeout: 30_000 });
+    // The tags have their own estimate (tagging v2), with the tagging model and no model to choose.
+    await expect(dialog.getByTestId('tagging-to-send')).toContainText(String(total), { timeout: 30_000 });
+    await expect(dialog.getByTestId('tagging-model')).toContainText('Sonnet');
     await dialog.getByTestId('job-confirm').click();
-    // The job's row lives in the Activity popover (D-358).
+    // The rows of the job and of the tagging run live in the Activity popover (D-358).
     await openActivity(window);
     const indicator = window.getByTestId('job-indicator');
     await expect(indicator).toHaveAttribute('data-state', 'done', { timeout: 120_000 });
+    await expect(window.getByTestId('tagging-indicator')).toHaveAttribute('data-state', 'done', { timeout: 120_000 });
 
     // 3. The review: tags and descriptions are proposed.
     await indicator.getByTestId('job-review').click();

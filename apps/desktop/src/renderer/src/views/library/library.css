@@ -1286,6 +1286,32 @@ button.page-chip {
 .tag-origin[role='button'] {
   cursor: pointer;
 }
+.tag-weight {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  cursor: pointer;
+}
+.tag-weight--full {
+  color: var(--text-muted);
+}
+.tag-weight-pop {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+}
+.tag-weight-pop button[aria-pressed='true'] {
+  font-weight: 600;
+  outline: 2px solid var(--accent);
+}
+.search-hit-weight {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
 .tag-similar {
   margin: 4px 0 0;
 }

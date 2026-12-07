@@ -22,6 +22,8 @@ export function TagChip({
   origin,
   originTitle,
   onConfirm,
+  weight,
+  onWeight,
 }: {
   label: string;
   color?: string | undefined;
@@ -36,6 +38,9 @@ export function TagChip({
   originTitle?: string | undefined;
   /** "Confirm": the user vouches for the tag, which then loses the mark. */
   onConfirm?: (() => void) | undefined;
+  /** The weight of the tag on the paper (D-591): its number ("0,8") and the name of the button ("Weight 0.8, central: change"). */
+  weight?: { text: string; label: string; full: boolean } | undefined;
+  onWeight?: ((button: HTMLButtonElement) => void) | undefined;
 }) {
   const style = color ? ({ '--tag': color } as CSSProperties) : undefined;
   const classes = ['tag', color ? 'tag-colored' : '', deprecated ? 'tag-deprecated' : '', excluded ? 'tag-excluded' : ''].filter(Boolean).join(' ');
@@ -46,6 +51,11 @@ export function TagChip({
         <span className="tag-origin" data-testid="tag-origin" data-origin={origin} title={originTitle} onClick={onConfirm} role={onConfirm ? 'button' : undefined}>
           {origin === 'ai' ? '✦' : '⇣'}
         </span>
+      )}
+      {weight && onWeight && (
+        <button type="button" className={weight.full ? 'tag-weight tag-weight--full' : 'tag-weight'} data-testid="tag-weight" aria-label={weight.label} title={weight.label} onClick={(e) => onWeight(e.currentTarget)}>
+          {weight.text}
+        </button>
       )}
       {onRemove && (
         <button type="button" className="tag-remove" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>

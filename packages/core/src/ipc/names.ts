@@ -278,6 +278,7 @@ export const CHANNEL_NAMES: readonly string[] = [
   'tagging:estimate',
   'tagging:import',
   'tagging:importPreview',
+  'tagging:setWeight',
   'tagging:start',
   'taxonomy:apply',
   'taxonomy:get',

@@ -170,4 +170,15 @@ describe('query plan', () => {
     expect(t).toMatchObject({ include: [], exclude: ['a'] });
     expect(setTagFilter(t, 'a', null)).toMatchObject({ include: [], exclude: [] });
   });
+  it('minimum tag weight (D-593): sent with the included tags, gone with the last of them', () => {
+    const tags = { include: ['a', 'b'], exclude: [], mode: 'any' as const, minWeight: 0.6 };
+    expect(planQuery({ ...initialBrowse(), tags }).filters).toEqual({ tagsAny: ['a', 'b'], minTagWeight: 0.6 });
+    expect(planQuery({ ...initialBrowse(), tags: { ...tags, include: ['a'] } }).filters).toEqual({ tags: ['a'], minTagWeight: 0.6 });
+    const one = setTagFilter(tags, 'a', null);
+    expect(one.minWeight).toBe(0.6);
+    const none = setTagFilter(one, 'b', 'exclude');
+    expect(none).toEqual({ include: [], exclude: ['b'], mode: 'any' });
+    expect(planQuery({ ...initialBrowse(), tags: none }).filters).toEqual({ tagsExclude: ['b'] });
+    expect(planQuery(initialBrowse()).filters.minTagWeight).toBeUndefined();
+  });
 });

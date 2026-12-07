@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Chip } from '../../components/Chip';
 import { IconChevronDown } from '../../components/icons';
 import { Popover } from '../../components/Popover';
+import { Segmented } from '../../components/Segmented';
 import { setTagFilter, withMissing, type BrowseState, type TagMode } from './docQuery';
 import { toggleFilter, YearRange, type Facet } from './Facets';
 import { safeText } from './safeText';
@@ -69,11 +70,15 @@ function ValueList({ facet, data, filters, onChange }: { facet: Facet; data: Sea
   );
 }
 
-/** Include and exclude pickers with the match mode: what the old tag row held, now behind the Tag chip. */
+const MIN_WEIGHTS = ['0', '0.4', '0.6', '0.8', '1'] as const;
+const weightText = (v: number, lng: string) => v.toLocaleString(lng, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Include and exclude pickers with the match mode and the minimum weight (D-593): what the old tag row held, now behind the Tag chip. */
 function TagPopover({ tags, onChange, onManage }: { tags: BrowseState['tags']; onChange(next: BrowseState['tags']): void; onManage(): void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { model } = useTaxonomy();
   const groupId = useId();
+  const noTag = tags.include.length === 0;
   const included = useMemo(() => new Set(tags.include), [tags.include]);
   const excluded = useMemo(() => new Set(tags.exclude), [tags.exclude]);
   return (
@@ -89,6 +94,26 @@ function TagPopover({ tags, onChange, onManage }: { tags: BrowseState['tags']; o
           ))}
         </div>
       )}
+      <div className="field" data-testid="tag-min-weight">
+        <span className="hint">{t('library.minWeight')}</span>
+        <Segmented
+          label={t('library.minWeight')}
+          size="sm"
+          value={String(tags.minWeight ?? 0)}
+          onChange={(v) => {
+            const { minWeight: _drop, ...rest } = tags;
+            onChange(v === '0' ? rest : { ...rest, minWeight: Number(v) });
+          }}
+          options={MIN_WEIGHTS.map((v) => ({
+            value: v,
+            label: v === '0' ? t('library.minWeightAll') : v === '1' ? weightText(1, i18n.language) : `≥ ${weightText(Number(v), i18n.language)}`,
+            testId: `tag-min-weight-${v === '0' ? 'all' : v}`,
+            disabled: noTag,
+            disabledReason: t('library.minWeightNeedsTag'),
+          }))}
+        />
+        <span className="hint">{noTag ? t('library.minWeightNeedsTag') : t('library.minWeightHint')}</span>
+      </div>
       <TagPicker model={model} exclude={excluded} ariaLabel={t('filter.exclude')} placeholder={t('filter.excludePlaceholder')} onPick={(id) => onChange(setTagFilter(tags, id, 'exclude'))} testId="filter-exclude-input" />
       <button type="button" className="link" onClick={onManage} data-testid="tag-filter-manage">
         {t('library.manageTagsLink')}
@@ -117,11 +142,15 @@ interface Props {
  * and "Show missing files". 8 controls at rest; the selection bar takes the place of the whole row.
  */
 export function FacetBar({ facets, browse, anything, onFilters, onTags, onFolder, onClearAll, onManageTags, resources, onResources }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { model, colorOf, labelOf } = useTaxonomy();
   const missingId = useId();
   const { filters, tags, folder, includeSub } = browse;
-  const chips: Array<{ key: string; text: string; remove(): void }> = [];
+  const chips: Array<{ key: string; text: string; remove(): void; testId?: string }> = [];
+  if (tags.minWeight !== undefined && tags.include.length > 0) {
+    const { minWeight: _drop, ...rest } = tags;
+    chips.push({ key: 'min-weight', testId: 'filter-chip-min-weight', text: t('library.minWeightChip', { value: weightText(tags.minWeight, i18n.language) }), remove: () => onTags(rest) });
+  }
   const list = (name: 'authors' | 'types' | 'venues', label: string) => {
     for (const v of filters[name] ?? []) {
       chips.push({
@@ -213,7 +242,7 @@ export function FacetBar({ facets, browse, anything, onFilters, onTags, onFolder
           {tags.exclude.map((id) => tagChip(id, true))}
           {chips.map((c) => (
             <Chip key={c.key} selected onRemove={c.remove} removeLabel={t('search.removeFilter', { name: c.text })} className="filter-chip">
-              <span data-testid="filter-chip">{c.text}</span>
+              <span data-testid={c.testId ?? 'filter-chip'}>{c.text}</span>
             </Chip>
           ))}
         </div>

@@ -101,6 +101,13 @@
       "showAll": "Show all ({{count}})",
       "toProject": "Add to project…"
     },
-    "manageTagsLink": "Manage tags…"
+    "manageTagsLink": "Manage tags…",
+    "minWeight": "Minimum weight",
+    "minWeightAll": "All",
+    "minWeightNeedsTag": "Applies to the tags chosen above",
+    "minWeightHint": "Tag counts include the results at any weight.",
+    "minWeightChip": "Weight ≥ {{value}}",
+    "hitWeight": "Tag {{value}}",
+    "hitWeightTitle": "Relevance of the searched tag in this paper: {{step}} ({{value}})"
   }
 }

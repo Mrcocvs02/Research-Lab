@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { documentIdSchema } from '../../common.js';
+import { documentIdSchema, itemIdSchema } from '../../common.js';
+import { RELEVANCE_SCALE } from '../../model/tag-meta.js';
 import { defineChannels, defineEvents } from '../registry.js';
 
 /**
@@ -83,4 +84,12 @@ export const taggingChannels = defineChannels('tagging', {
   importPreview: { request: z.object({ paths }), response: z.custom<AnnotationImportCounts>() },
   /** Imports the annotation files as ONE undoable change; a second import of the same files changes nothing. */
   import: { request: z.object({ paths }), response: z.custom<AnnotationImportResult>() },
+  /**
+   * The weight of one direct tag of a paper set by hand (D-591): one of the 5 steps, written as `model: 'user'` from the best
+   * detail of the tag; the keys of the ids merged into it go. ONE undoable change; `tagOrigin` stays.
+   */
+  setWeight: {
+    request: z.object({ docId: documentIdSchema, tagId: itemIdSchema, relevance: z.number().refine((v) => (RELEVANCE_SCALE as readonly number[]).includes(v)) }),
+    response: z.object({ changeId: z.string() }),
+  },
 });

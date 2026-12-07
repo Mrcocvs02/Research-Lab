@@ -68,7 +68,14 @@
     "propose": "Propose with Claude…",
     "similarTitle": "Similar in content",
     "resources": "Files and resources",
-    "taggingDeep": "Deepen the tags with Opus…"
+    "taggingDeep": "Deepen the tags with Opus…",
+    "weightChange": "Weight {{value}}, {{step}}: change",
+    "weightTitle": "Tag weight",
+    "weightChanged": "Weight changed",
+    "weightUndo": "Undo",
+    "weightBy": "Weight given by {{who}} · {{date}}",
+    "weightByYou": "you",
+    "weightByImport": "import"
   },
   "jobs": {
     "proposeOne": "Propose with Claude…"

@@ -651,6 +651,33 @@ describe('weighted tags (relevance order)', () => {
     expect(listed).toEqual((await index.searchPage({ text: '', filters: { tags: ['t-glass'] }, sort: 'title' })).hits.map((h) => h.docId));
   });
 
+  it('minTagWeight (D-593): each AND tag, one of the any tags, ancestors at their reduced weight; tagWeight on the hits', async () => {
+    await index.upsertMany([
+      tagged('light', 0.2),
+      tagged('mid', 0.6),
+      tagged('heavy', 1),
+      makeDoc({ seed: 'child', title: 'Spin glass child', tags: ['t-child'] }, { tagAncestors: ['t-glass'], tagWeights: { 't-child': 1, 't-glass': 0.7 } }),
+    ]);
+    const by = async (filters: Record<string, unknown>, text = '') => (await index.searchPage({ text, filters })).hits.map((h) => h.docId).sort();
+    const all = [docId('child'), docId('heavy'), docId('light'), docId('mid')].sort();
+    // Without the filter nothing changes; with it, only the tags that weigh enough (the ancestor row counts at 0.7).
+    expect(await by({ tags: ['t-glass'] })).toEqual(all);
+    expect(await by({ tags: ['t-glass'], minTagWeight: 0.6 })).toEqual([docId('child'), docId('heavy'), docId('mid')].sort());
+    expect(await by({ tags: ['t-glass'], minTagWeight: 0.8 })).toEqual([docId('heavy')]);
+    // AND: every required tag must weigh enough (t-other weighs 1 everywhere it is).
+    expect(await by({ tags: ['t-glass', 't-other'], minTagWeight: 0.6 })).toEqual([docId('heavy'), docId('mid')].sort());
+    // Any: one of the tags is enough.
+    expect(await by({ tagsAny: ['t-glass', 't-child'], minTagWeight: 1 })).toEqual([docId('child'), docId('heavy')].sort());
+    // No tag filter: the minimum has no effect.
+    expect(await by({ minTagWeight: 1 })).toEqual(all);
+    // The hits carry T, the weight that went into the score.
+    const hits = (await index.searchPage({ text: 'spin glass', filters: { tags: ['t-glass'] } })).hits;
+    expect(Object.fromEntries(hits.map((h) => [h.docId, h.tagWeight]))).toEqual({ [docId('heavy')]: 1, [docId('mid')]: 0.6, [docId('light')]: 0.2, [docId('child')]: 0.7 });
+    // Facet counts ignore the weight: the tags of the results at any weight.
+    const facets = await index.facets({ text: '', filters: { tags: ['t-glass'], minTagWeight: 0.6 } });
+    expect(facets.total).toBe(3);
+  });
+
   it('rebuilds an index of the previous schema (doc_tag without weight)', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'rl-search-weight-'));
     try {

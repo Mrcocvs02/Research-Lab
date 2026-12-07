@@ -29,6 +29,8 @@ export interface DocRow {
   /** Best matching page of a search hit. */
   page?: number;
   pages?: Hit['pages'];
+  /** Tag weight of a search hit in the relevance order (D-593). */
+  tagWeight?: number;
 }
 
 export const PAGE_SIZE = 100;
@@ -55,6 +57,7 @@ const fromHit = (h: Hit): DocRow => {
   const row: DocRow = { docId: h.docId, title: h.title, authors: h.authors, year: h.year, type: h.type, path: h.path, studyState: h.studyState, tags: h.tags, directTags: h.directTags ?? h.tags, addedAt: '', missing: false, size: h.size, snippet: h.snippet, field: h.field };
   if (h.pages) row.pages = h.pages;
   if (h.page !== undefined) row.page = h.page;
+  if (h.tagWeight !== undefined) row.tagWeight = h.tagWeight;
   return row;
 };
 

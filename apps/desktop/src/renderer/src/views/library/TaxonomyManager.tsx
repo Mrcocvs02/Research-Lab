@@ -26,6 +26,7 @@ import { useTaxonomy } from './useTaxonomy';
 const TagReview = lazyView(() => import('./tags/TagReview').then((m) => ({ default: m.TagReview })), ['taxonomy']);
 const TagCleanup = lazyView(() => import('./tags/TagCleanup').then((m) => ({ default: m.TagCleanup })), ['taxonomy']);
 const PackDialog = lazyView(() => import('./tags/PackDialog').then((m) => ({ default: m.PackDialog })), ['pack']);
+const AnnotationImport = lazyView(() => import('./tags/AnnotationImport'), ['taxonomy']);
 
 export const PRESET_COLORS = ['#d9480f', '#e8590c', '#f08c00', '#2f9e44', '#0c8599', '#1971c2', '#4263eb', '#7048e8', '#ae3ec9', '#d6336c', '#868e96', '#495057'];
 
@@ -494,6 +495,7 @@ export function TaxonomyManager({ onBack, start = 'manage' }: { onBack(): void; 
   const queryId = useId();
   const { data: review } = useTagReview();
   const [packOpen, setPackOpen] = useState(start === 'pack');
+  const [annotOpen, setAnnotOpen] = useState(false);
   // A field vocabulary that fits the library is suggested once (D-516): a quiet row, never turned on by itself.
   const [packSuggest, setPackSuggest] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
@@ -625,6 +627,9 @@ export function TaxonomyManager({ onBack, start = 'manage' }: { onBack(): void; 
           <Button onClick={() => setPackOpen(true)} data-testid="tax-pack-open">
             {t('pack.open')}
           </Button>
+          <Button onClick={() => setAnnotOpen(true)} data-testid="tax-annot-import">
+            {t('tax.annot.open')}
+          </Button>
           <Button onClick={() => setNewFamily(true)} data-testid="tax-family-new">
             {t('tax.family.new')}
           </Button>
@@ -654,6 +659,17 @@ export function TaxonomyManager({ onBack, start = 'manage' }: { onBack(): void; 
       {packOpen && (
         <Lazy>
           <PackDialog onClose={() => setPackOpen(false)} />
+        </Lazy>
+      )}
+      {annotOpen && (
+        <Lazy>
+          <AnnotationImport
+            onClose={() => setAnnotOpen(false)}
+            onSort={() => {
+              setAnnotOpen(false);
+              setCleanup({ step: 4 });
+            }}
+          />
         </Lazy>
       )}
       {review && <TagHealth health={review.health} onOpen={open} onCleanup={() => setCleanup({ step: null })} />}

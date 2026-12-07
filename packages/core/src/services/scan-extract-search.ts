@@ -146,6 +146,8 @@ export interface SearchFilters {
   tagsAny?: string[];
   /** Taxonomy node ids; a document must match NONE of them. */
   tagsExclude?: string[];
+  /** Minimum weight (0.2-1) of each tag of `tags`, or of one tag of `tagsAny` (D-593); ignored without tag filters and by the facet counts. */
+  minTagWeight?: number;
   /** Author display names (case/accent-insensitive, exact); a document must have ALL of them. */
   authors?: string[];
   /** Document type ids or labels; ANY of them. */
@@ -220,6 +222,8 @@ export interface SearchResultHit extends SearchHit {
   tags: string[];
   /** Only the tags set on the document itself (no implied ones): the ones that can be removed from it. */
   directTags?: string[];
+  /** Tag weight T in the relevance score (bm25 x (1 + 0.5 T)), when above 0. */
+  tagWeight?: number;
 }
 
 export interface SearchResultPage {

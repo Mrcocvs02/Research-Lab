@@ -18,6 +18,8 @@ export const searchFiltersSchema = z.object({
   tags: z.array(value).max(SEARCH_LIMITS.filterValues).optional(),
   tagsAny: z.array(value).max(SEARCH_LIMITS.filterValues).optional(),
   tagsExclude: z.array(value).max(SEARCH_LIMITS.filterValues).optional(),
+  /** Minimum weight of the tags of `tags` (each) or `tagsAny` (one of them), D-593; no effect without them. */
+  minTagWeight: z.number().min(0.2).max(1).optional(),
   authors: z.array(value).max(SEARCH_LIMITS.filterValues).optional(),
   types: z.array(value).max(SEARCH_LIMITS.filterValues).optional(),
   venues: z.array(value).max(SEARCH_LIMITS.filterValues).optional(),
@@ -63,6 +65,8 @@ export const searchHitSchema = z.object({
   /** Best matching page (1-based). */
   page: z.number().int().positive().optional(),
   pages: z.array(z.object({ page: z.number().int().positive(), snippet: z.string() })).optional(),
+  /** The tag weight T of the hit in the relevance score, when above 0 (D-584, D-593). */
+  tagWeight: z.number().optional(),
 });
 
 export const facetBucketSchema = z.object({

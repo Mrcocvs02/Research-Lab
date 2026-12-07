@@ -40,7 +40,7 @@
     }
   },
   "main": {
-    "entryJsKB": 1150,
+    "entryJsKB": 1160,
     "lazyJsKB": 700,
     "lazyChunkKB": 30,
     "lazyChunkOverrides": {

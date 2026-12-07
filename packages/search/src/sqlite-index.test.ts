@@ -584,3 +584,89 @@ describe('missing documents and direct tags', () => {
     expect([...(await index.indexedState()).values()][0]?.stamp).toBe(`${d.record.revision}:${d.record.updatedAt}|abc`);
   });
 });
+
+describe('weighted tags (relevance order)', () => {
+  const tagged = (seed: string, weight?: number, extra: Omit<Parameters<typeof makeDoc>[1] & object, 'tagTerms' | 'tagWeights'> = {}) =>
+    makeDoc({ seed, title: 'Spin glass dynamics', tags: ['t-glass', 't-other'] }, {
+      tagTerms: { 't-glass': ['Spin glass'], 't-other': ['Other topic'] },
+      ...(weight === undefined ? {} : { tagWeights: { 't-glass': weight } }),
+      ...extra,
+    });
+
+  it('ranks the document whose matching tag weighs 1.0 above the one at 0.2, same text', async () => {
+    // The light one is indexed first: without weights it would come first at equal score.
+    await index.upsertMany([tagged('light', 0.2), tagged('heavy', 1)]);
+    expect(await ids('spin glass')).toEqual([docId('heavy'), docId('light')]);
+    const page = await index.searchPage({ text: 'spin glass' });
+    expect(page.hits[0]!.score).toBeGreaterThan(page.hits[1]!.score);
+    expect((await index.ids({ text: 'spin glass' })).ids).toEqual([docId('heavy'), docId('light')]);
+    // Other orders do not change (same titles: indexing order).
+    expect(await ids('spin glass', { sort: 'title' })).toEqual([docId('light'), docId('heavy')]);
+  });
+
+  it('orders a filter-only query by the weight of the required tags, other orders unchanged', async () => {
+    await index.upsertMany([tagged('light', 0.2), tagged('mid', 0.6), tagged('heavy', 1)]);
+    const want = [docId('heavy'), docId('mid'), docId('light')];
+    expect((await index.searchPage({ text: '', filters: { tags: ['t-glass'] } })).hits.map((h) => h.docId)).toEqual(want);
+    expect((await index.ids({ text: '', filters: { tags: ['t-glass'] } })).ids).toEqual(want);
+    expect((await index.searchPage({ text: '', filters: { tagsAny: ['t-glass', 'missing'] } })).hits.map((h) => h.docId)).toEqual(want);
+    expect((await index.searchPage({ text: 'tag:"spin glass"' })).hits.map((h) => h.docId)).toEqual(want);
+    // Mean over the AND tags: t-other weighs 1 for all, the order stays.
+    expect((await index.searchPage({ text: '', filters: { tags: ['t-glass', 't-other'] } })).hits.map((h) => h.docId)).toEqual(want);
+    // A tag at 0.2 is still found, and the title order ignores weights.
+    expect((await index.searchPage({ text: '', filters: { tags: ['t-glass'] }, sort: 'title' })).hits.map((h) => h.docId)).toEqual([docId('light'), docId('mid'), docId('heavy')]);
+  });
+
+  it('weighs ancestor rows with the weight given by the caller', async () => {
+    await index.upsertMany([
+      makeDoc({ seed: 'child', title: 'A', tags: ['t-child'] }, { tagAncestors: ['t-root'], tagWeights: { 't-child': 1, 't-root': 0.7 } }),
+      makeDoc({ seed: 'direct', title: 'B', tags: ['t-root'] }, { tagWeights: { 't-root': 1 } }),
+    ]);
+    expect((await index.searchPage({ text: '', filters: { tags: ['t-root'] } })).hits.map((h) => h.docId)).toEqual([docId('direct'), docId('child')]);
+  });
+
+  it('ranks an untagged text match below a tag at 0.2 below a tag at 1.0, at equal bm25', async () => {
+    // Same title and the same tag words ("spin", "glass"), but split over two tags: no tag of `split` holds the whole query.
+    const split = makeDoc({ seed: 'split', title: 'Spin glass dynamics', tags: ['t-spin', 't-glassy'] }, { tagTerms: { 't-spin': ['Spin'], 't-glassy': ['glass'] } });
+    const one = (seed: string, weight: number) =>
+      makeDoc({ seed, title: 'Spin glass dynamics', tags: ['t-glass'] }, { tagTerms: { 't-glass': ['Spin glass'] }, tagWeights: { 't-glass': weight } });
+    await index.upsertMany([split, one('light', 0.2), one('heavy', 1)]);
+    const hits = (await index.searchPage({ text: 'spin glass' })).hits;
+    expect(hits.map((h) => h.docId)).toEqual([docId('heavy'), docId('light'), docId('split')]);
+    const [h, l, u] = hits.map((x) => x.score);
+    expect(h! / u!).toBeCloseTo(1.5, 9);
+    expect(l! / u!).toBeCloseTo(1.1, 9);
+  });
+
+  it('gives the same results and scores with weights all at 1.0 as without weights', async () => {
+    const docs = (w?: number) => [tagged('one', w), tagged('two', w, { abstract: 'spin glass again' }), makeDoc({ seed: 'plain', title: 'Spin glass without tags' })];
+    await index.upsertMany(docs());
+    const before = await index.searchPage({ text: 'spin glass' });
+    const listed = (await index.searchPage({ text: '', filters: { tags: ['t-glass'] } })).hits.map((h) => h.docId);
+    await index.reset();
+    await index.upsertMany(docs(1));
+    expect(await index.searchPage({ text: 'spin glass' })).toEqual(before);
+    expect((await index.searchPage({ text: '', filters: { tags: ['t-glass'] } })).hits.map((h) => h.docId)).toEqual(listed);
+    // Title order is the list order without weights.
+    expect(listed).toEqual((await index.searchPage({ text: '', filters: { tags: ['t-glass'] }, sort: 'title' })).hits.map((h) => h.docId));
+  });
+
+  it('rebuilds an index of the previous schema (doc_tag without weight)', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'rl-search-weight-'));
+    try {
+      const file = path.join(dir, 'old.sqlite');
+      const raw = new DatabaseSync(file);
+      raw.exec('CREATE TABLE doc_tag (doc INTEGER NOT NULL, tag TEXT NOT NULL, terms TEXT NOT NULL, up INTEGER NOT NULL DEFAULT 0)');
+      raw.exec(`PRAGMA user_version = ${INDEX_SCHEMA_VERSION - 1}`);
+      raw.close();
+      const a = createSearchIndex();
+      await a.open(file);
+      expect(a.needsRebuild).toBe(true);
+      await a.upsertMany([tagged('light', 0.2), tagged('heavy', 1)]);
+      expect((await a.search({ text: 'spin glass' })).map((h) => h.docId)).toEqual([docId('heavy'), docId('light')]);
+      await a.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

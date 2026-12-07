@@ -136,6 +136,30 @@ function buildWhere(f: SearchFilters | undefined, t: TextFilters | undefined): W
   return { sql: cond.join(' AND '), params };
 }
 
+/** Share of the tag weight T in the relevance score: bm25 x (1 + TAG_WEIGHT_SHARE T) (D-584). */
+const TAG_WEIGHT_SHARE = 0.5;
+
+/**
+ * Tag weight T of a document `d` for the tag filters of a query, as SQL: mean over the required tags (AND, the `tag:` words
+ * of the text included), else the best of the `tagsAny` tags; null without tag filters.
+ */
+function tagWeightSql(f: SearchFilters | undefined, t: TextFilters | undefined): Where | null {
+  const parts: string[] = [];
+  const params: Param[] = [];
+  for (const tag of f?.tags ?? []) {
+    parts.push('(SELECT max(x.weight) FROM doc_tag x WHERE x.doc = d.id AND x.tag = ?)');
+    params.push(tag.toLowerCase());
+  }
+  for (const term of t?.tags ?? []) {
+    parts.push("(SELECT max(x.weight) FROM doc_tag x WHERE x.doc = d.id AND (x.tag = ? OR x.terms LIKE ? ESCAPE '\\'))");
+    params.push(term, `%${likeEscape(term)}%`);
+  }
+  if (parts.length > 0) return { sql: `((${parts.map((x) => `coalesce(${x}, 1)`).join(' + ')}) / ${parts.length}.0)`, params };
+  const any = (f?.tagsAny ?? []).map((x) => x.toLowerCase());
+  if (any.length === 0) return null;
+  return { sql: `coalesce((SELECT max(x.weight) FROM doc_tag x WHERE x.doc = d.id AND x.tag IN (${any.map(() => '?').join(',')})), 1)`, params: any };
+}
+
 /** A folder path as stored in the index: no empty or `.` segments, no outer slashes. */
 const cleanFolder = (p: string): string => p.split('/').filter((x) => x !== '' && x !== '.').join('/');
 
@@ -170,6 +194,8 @@ interface Matches {
   scored: Array<{ id: number; score: number }>;
   /** Ids that matched the metadata part (documents whose fields, not only pages, matched). */
   docLevel: Set<number>;
+  /** List mode, relevance order: tag weight T of each document by the tag filters (null: no tag filter or no weights). */
+  listWeight: Where | null;
 }
 
 export class SqliteSearchIndex implements SearchIndex {
@@ -336,18 +362,22 @@ export class SqliteSearchIndex implements SearchIndex {
       seenAuthors.add(norm);
       insAuthor.run(id, name, norm);
     }
-    const insTag = db.prepare('INSERT INTO doc_tag(doc, tag, terms, up) VALUES (?, ?, ?, ?)');
+    const insTag = db.prepare('INSERT INTO doc_tag(doc, tag, terms, up, weight) VALUES (?, ?, ?, ?, ?)');
+    const weightOf = (tag: string): number => {
+      const w = doc.tagWeights?.[tag];
+      return typeof w === 'number' && Number.isFinite(w) && w > 0 ? Math.min(1, w) : 1;
+    };
     const tagWords: string[] = [];
     for (const tag of r.tags) {
       const terms = doc.tagTerms?.[tag] ?? [tag];
       tagWords.push(...terms.map(stripControl));
-      insTag.run(id, tag, `|${terms.map((x) => normalizeText(x)).join('|')}|`, 0);
+      insTag.run(id, tag, `|${terms.map((x) => normalizeText(x)).join('|')}|`, 0, weightOf(tag));
     }
     const own = new Set(r.tags);
     for (const tag of doc.tagAncestors ?? []) {
       if (own.has(tag)) continue;
       const terms = doc.tagTerms?.[tag] ?? [tag];
-      insTag.run(id, tag, `|${terms.map((x) => normalizeText(x)).join('|')}|`, 1);
+      insTag.run(id, tag, `|${terms.map((x) => normalizeText(x)).join('|')}|`, 1, weightOf(tag));
     }
 
     db.prepare(
@@ -429,8 +459,8 @@ export class SqliteSearchIndex implements SearchIndex {
     if (!parsed.match) {
       // Words that held nothing searchable (only operators and symbols) find nothing;
       // empty text, or text made only of filters, lists the documents.
-      if (parsed.hasText) return { mode: 'none', where, match: null, scored: [], docLevel: new Set() };
-      return { mode: 'list', where, match: null, scored: [], docLevel: new Set() };
+      if (parsed.hasText) return { mode: 'none', where, match: null, scored: [], docLevel: new Set(), listWeight: null };
+      return { mode: 'list', where, match: null, scored: [], docLevel: new Set(), listWeight: this.hasWeights() ? tagWeightSql(query.filters, parsed.filters) : null };
     }
     const w = hasFilter ? `AND ${where.sql}` : '';
     const weights = DOC_FTS_WEIGHTS.join(', ');
@@ -451,7 +481,42 @@ export class SqliteSearchIndex implements SearchIndex {
       docLevel.add(r.id);
     }
     for (const r of pageRows) scores.set(r.d, (scores.get(r.d) ?? 0) + PAGE_SCORE_WEIGHT * r.s);
-    return { mode: 'text', where, match: parsed.match, scored: [...scores].map(([id, score]) => ({ id, score })), docLevel };
+    if (scores.size > 0) this.weighScores(scores, tagWeightSql(query.filters, parsed.filters), parsed.words);
+    return { mode: 'text', where, match: parsed.match, scored: [...scores].map(([id, score]) => ({ id, score })), docLevel, listWeight: null };
+  }
+
+  /** True when some tag has a weight other than 1: without weights a filter-only list keeps the title order. */
+  private hasWeights(): boolean {
+    return this.h.prepare('SELECT 1 AS one FROM doc_tag WHERE weight <> 1 LIMIT 1').get() !== undefined;
+  }
+
+  /**
+   * score x (1 + 0.5 T): T from the tag filters when there are any, else the best weight of the document's own tags whose
+   * words contain every word of the text (0 when no tag of the document does: a tag of low relevance still counts, never against).
+   */
+  private weighScores(scores: Map<number, number>, byFilters: Where | null, words: string[]): void {
+    const idsJson = JSON.stringify([...scores.keys()]);
+    let rows: Array<{ id: number; t: number | null }>;
+    if (byFilters) {
+      rows = this.h
+        .prepare(`SELECT d.id AS id, ${byFilters.sql} AS t FROM docs d WHERE d.id IN (SELECT value FROM json_each(?))`)
+        .all(...byFilters.params, idsJson) as typeof rows;
+    } else if (words.length > 0) {
+      rows = this.h
+        .prepare(
+          `SELECT x.doc AS id, max(x.weight) AS t FROM doc_tag x WHERE x.up = 0 AND x.doc IN (SELECT value FROM json_each(?))
+           ${words.map(() => "AND x.terms LIKE ? ESCAPE '\\'").join(' ')} GROUP BY x.doc`,
+        )
+        .all(idsJson, ...words.map((w) => `%${likeEscape(w)}%`)) as typeof rows;
+    } else rows = [];
+    const t = new Map(rows.map((r) => [r.id, r.t ?? 0]));
+    for (const [id, s] of scores) scores.set(id, s * (1 + TAG_WEIGHT_SHARE * (t.get(id) ?? 0)));
+  }
+
+  /** List mode: SELECT extra, ORDER BY and their parameters (relevance = by tag weight, then by title). */
+  private listOrder(m: Matches, sort: SearchSort | undefined): { select: string; order: string; params: Param[] } {
+    if ((!sort || sort === 'relevance') && m.listWeight) return { select: `, ${m.listWeight.sql} AS tw`, order: `tw DESC, ${ORDER.title}`, params: m.listWeight.params };
+    return { select: '', order: ORDER[!sort || sort === 'relevance' ? 'title' : sort], params: [] };
   }
 
   async searchPage(query: SearchQuery): Promise<SearchResultPage> {
@@ -462,12 +527,12 @@ export class SqliteSearchIndex implements SearchIndex {
     if (m.mode === 'none') return { total: 0, hits: [] };
 
     if (m.mode === 'list') {
-      const sort = !query.sort || query.sort === 'relevance' ? 'title' : query.sort;
+      const o = this.listOrder(m, query.sort);
       const cond = m.where.sql ? `WHERE ${m.where.sql}` : '';
       const total = (db.prepare(`SELECT count(*) AS c FROM docs d ${cond}`).get(...m.where.params) as { c: number }).c;
       const rows = db
-        .prepare(`SELECT d.* FROM docs d ${cond} ORDER BY ${ORDER[sort]} LIMIT ? OFFSET ?`)
-        .all(...m.where.params, limit, offset) as unknown as DocRow[];
+        .prepare(`SELECT d.*${o.select} FROM docs d ${cond} ORDER BY ${o.order} LIMIT ? OFFSET ?`)
+        .all(...o.params, ...m.where.params, limit, offset) as unknown as DocRow[];
       return { total, hits: rows.map((r) => this.hitFromRow(r, 0, 'title', '')) };
     }
 
@@ -631,10 +696,12 @@ export class SqliteSearchIndex implements SearchIndex {
     const m = this.matches(query, false);
     if (m.mode === 'none') return { total: 0, ids: [] };
     if (m.mode === 'list') {
-      const sort = !query.sort || query.sort === 'relevance' ? 'title' : query.sort;
+      const o = this.listOrder(m, query.sort);
       const cond = m.where.sql ? `WHERE ${m.where.sql}` : '';
       const total = (db.prepare(`SELECT count(*) AS c FROM docs d ${cond}`).get(...m.where.params) as { c: number }).c;
-      const rows = db.prepare(`SELECT d.doc_id AS id FROM docs d ${cond} ORDER BY ${ORDER[sort]} LIMIT ?`).all(...m.where.params, limit) as Array<{ id: string }>;
+      const rows = db
+        .prepare(`SELECT d.doc_id AS id${o.select} FROM docs d ${cond} ORDER BY ${o.order} LIMIT ?`)
+        .all(...o.params, ...m.where.params, limit) as Array<{ id: string }>;
       return { total, ids: rows.map((r) => r.id) };
     }
     // Same order as `searchPage`: by score (relevance) or by the SQL order of the chosen sort, over the matching rows.

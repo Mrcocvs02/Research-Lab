@@ -296,7 +296,7 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
   docRef.current = doc;
   const venueListId = useId();
   const { openReader } = useReader();
-  const [jobOpen, setJobOpen] = useState(false);
+  const [jobOpen, setJobOpen] = useState<boolean | 'deep'>(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const [linksVersion, setLinksVersion] = useState(0);
@@ -374,6 +374,8 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
       id: 'ai',
       items: [
         doc.missing ? { id: 'propose', label: t('doc.propose'), icon: <IconClaude size={16} />, disabled: true, disabledReason: why, onSelect: () => setJobOpen(true) } : { id: 'propose', label: t('doc.propose'), icon: <IconClaude size={16} />, onSelect: () => setJobOpen(true) },
+        // "Deepen with Opus" (D-592): the same dialog, tags only, on this paper.
+        doc.missing ? { id: 'tagging-deep', label: t('doc.taggingDeep'), testId: 'doc-tagging-deep', icon: <IconClaude size={16} />, disabled: true, disabledReason: why, onSelect: () => setJobOpen('deep') } : { id: 'tagging-deep', label: t('doc.taggingDeep'), testId: 'doc-tagging-deep', icon: <IconClaude size={16} />, onSelect: () => setJobOpen('deep') },
         // The research group of this paper (§17.4.19): the overview of the authors, institutions and co-authors, from the data on this machine.
         { ...groupsItem(t, [docId], () => setGroupsOpen(true)), id: 'groups', testId: 'doc-groups', icon: <IconClaude size={16} /> },
       ],
@@ -647,7 +649,7 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
       )}
       {jobOpen && (
         <Lazy>
-          <JobDialog docIds={[docId]} onClose={() => setJobOpen(false)} />
+          <JobDialog docIds={[docId]} deep={jobOpen === 'deep'} onClose={() => setJobOpen(false)} />
         </Lazy>
       )}
     </div>

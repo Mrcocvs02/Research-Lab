@@ -51,7 +51,7 @@ export function ReviewView() {
   const { t } = useTranslation();
   const filterId = useId();
   const docsVersion = useChangeVersion('documents');
-  const { job } = useJobs();
+  const { job, tagging } = useJobs();
   const { decideMany } = useDecide();
   const [field, setField] = useState<ReviewField | ''>('');
   const [page, setPage] = useState(0);
@@ -63,7 +63,7 @@ export function ReviewView() {
   // A bulk decision over more than CONFIRM_OVER elements asks for a second click on the same button.
   const [armed, setArmed] = useState<Bulk | null>(null);
   // A running job writes proposals as they arrive: the queue follows its progress.
-  const jobKey = job ? `${job.jobId}:${job.done}:${job.state}` : '';
+  const jobKey = `${job ? `${job.jobId}:${job.done}:${job.state}` : ''}|${tagging ? `${tagging.runId}:${tagging.done}:${tagging.state}` : ''}`;
   // Progress and the change events of each written proposal arrive together: one throttled trigger for both.
   const followKey = useThrottled(`${docsVersion}|${jobKey}`, JOB_RELOAD_MS);
 

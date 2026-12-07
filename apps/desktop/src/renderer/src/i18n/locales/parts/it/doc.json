@@ -67,7 +67,8 @@
     "aiNone": "Nessun contenuto AI.",
     "propose": "Proponi con Claude…",
     "similarTitle": "Simili nel contenuto",
-    "resources": "File e risorse"
+    "resources": "File e risorse",
+    "taggingDeep": "Approfondisci i tag con Opus…"
   },
   "jobs": {
     "proposeOne": "Proponi con Claude…"

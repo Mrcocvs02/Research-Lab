@@ -75,6 +75,62 @@ export function JobIndicator() {
   );
 }
 
+/** The row of the Activity popover for a tagging v2 run (full text): the same row as the AI job, with its own label and model. */
+export function TaggingIndicator() {
+  const { t } = useTranslation();
+  const { tagging: run, cancelTagging, dismissTagging } = useJobs();
+  const { openReview, setActivityOpen } = useAiUi();
+  if (!run) return null;
+  const running = run.state === 'running';
+  const usd = run.usd > 0 && run.usd < 0.01 ? '<$0.01' : `$${run.usd.toFixed(2)}`;
+  const text = running ? t('jobs.running', { done: run.done, total: run.total, usd }) : t(`jobs.ended_${run.state}`, { done: run.done, total: run.total, failed: run.failed, usd });
+  const btn = 'rl-btn rl-btn--sm';
+  return (
+    <ActivityRow
+      group={jobGroup(run)}
+      testId="tagging-indicator"
+      state={run.state}
+      label={t('jobs.tagging')}
+      actions={
+        running ? (
+          <button type="button" className={`${btn} rl-btn--ghost`} onClick={() => void cancelTagging()} data-testid="tagging-cancel">
+            {t('jobs.cancel')}
+          </button>
+        ) : (
+          <>
+            {run.done > 0 && (
+              <button
+                type="button"
+                className={`${btn} rl-btn--secondary`}
+                onClick={() => {
+                  setActivityOpen(false);
+                  openReview();
+                }}
+                data-testid="tagging-review"
+              >
+                {t('jobs.review')}
+              </button>
+            )}
+            <button type="button" className={`${btn} rl-btn--ghost`} onClick={dismissTagging} data-testid="tagging-dismiss">
+              {t('jobs.dismiss')}
+            </button>
+          </>
+        )
+      }
+    >
+      <span data-testid="tagging-text">{text}</span>
+      <span className="act-row__detail">
+        {t('jobs.tagging')} · {run.model}
+      </span>
+      {run.error && !running && (
+        <span className="act-row__detail" data-testid="tagging-error">
+          {t(`errors.${run.error.code}`, { defaultValue: t('errors.INTERNAL') })}
+        </span>
+      )}
+    </ActivityRow>
+  );
+}
+
 /** The row of the Activity popover for the citation refresh: progress, cancel, hide when it ends. */
 export function CitationIndicator() {
   const { t } = useTranslation();

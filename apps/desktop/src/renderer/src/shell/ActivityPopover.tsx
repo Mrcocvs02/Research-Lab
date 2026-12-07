@@ -8,7 +8,7 @@ import { useCitationJob } from '../lib/citationJobs';
 import { useJobs } from '../lib/jobs';
 import { scanText } from '../views/library/ScanStatusText';
 import { RECENT_LIMIT, jobGroup, scanGroup, useGenericActivity, type ActivityGroup, type GenericActivity } from './activityModel';
-import { ActivityRow, CitationIndicator, JobIndicator } from './ActivityRows';
+import { ActivityRow, CitationIndicator, JobIndicator, TaggingIndicator } from './ActivityRows';
 
 interface Props {
   anchor: RefObject<HTMLElement | null>;
@@ -52,6 +52,7 @@ export function ActivityPopover({ anchor, onClose, scan, startScan, cancelScan, 
   }
 
   if (jobs.job) rows[jobGroup(jobs.job)].push(<JobIndicator key="job" />);
+  if (jobs.tagging) rows[jobGroup(jobs.tagging)].push(<TaggingIndicator key="tagging" />);
   if (cit.job) rows[jobGroup(cit.job)].push(<CitationIndicator key="citations" />);
 
   for (const g of generic as readonly GenericActivity[]) {

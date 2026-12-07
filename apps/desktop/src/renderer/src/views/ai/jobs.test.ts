@@ -6,7 +6,7 @@ import { AppError, type LibraryProfile } from '@rl/core';
 import i18n from '../../i18n';
 import { AiUiProvider, useAiUi } from '../../lib/aiUi';
 import { JobsProvider } from '../../lib/jobs';
-import { JobIndicator } from '../../shell/ActivityRows';
+import { JobIndicator, TaggingIndicator } from '../../shell/ActivityRows';
 import { NotifyProvider } from '../../lib/notify';
 import { AppProvider } from '../../state/app-context';
 import { memoryAi } from '../../testing/memoryAi';
@@ -29,14 +29,14 @@ function Probe() {
   return createElement('div', { 'data-testid': 'probe' }, ui.navigation?.to ?? '');
 }
 
-function setup(o: { ids?: string[]; tweak?(ai: ReturnType<typeof memoryAi>, work: ReturnType<typeof memoryWork>): void; dialog?: boolean; folders?: string[]; onClose?(): void } = {}) {
+function setup(o: { ids?: string[]; tweak?(ai: ReturnType<typeof memoryAi>, work: ReturnType<typeof memoryWork>): void; dialog?: boolean; deep?: boolean; folders?: string[]; onClose?(): void } = {}) {
   const ai = memoryAi({ docs: DOCS, config: { aiEnabledFolders: o.folders ?? ['alpha'] } });
   const work = memoryWork(ai);
   o.tweak?.(ai, work);
   const { handlers } = memoryBackend({ profiles: [profile] });
   setHandlers({ ...handlers, ...ai.handlers, ...work.handlers, 'documents:get': (p: any) => ({ id: p.docId, title: 'Paper' }) });
-  const kids: any[] = [createElement(JobIndicator, { key: 'i' }), createElement(Probe, { key: 'p' })];
-  if (o.dialog !== false) kids.push(createElement(JobDialog, { key: 'd', docIds: o.ids ?? [D1, D2], onClose: o.onClose ?? (() => {}) }));
+  const kids: any[] = [createElement(JobIndicator, { key: 'i' }), createElement(TaggingIndicator, { key: 't' }), createElement(Probe, { key: 'p' })];
+  if (o.dialog !== false) kids.push(createElement(JobDialog, { key: 'd', docIds: o.ids ?? [D1, D2], deep: o.deep ?? false, onClose: o.onClose ?? (() => {}) }));
   render(createElement(AppProvider, null, createElement(NotifyProvider, null, createElement(AiUiProvider, null, createElement(JobsProvider, null, ...kids)))));
   return { ai, work };
 }
@@ -82,24 +82,89 @@ describe('bulk AI job: estimate, confirm, progress', () => {
     expect(screen.getByTestId('job-folders').textContent).toContain('alpha');
     expect(screen.getByTestId('job-size').textContent).toContain('1.0k');
     expect(work.state.started).toHaveLength(0);
-    // defaults of the library config
-    expect(work.state.estimates[0]).toMatchObject({ kind: 'suggest', docIds: [D1, D2], fields: ['tags', 'description'], regenerate: false });
-    // The library's default model is Haiku, which never tags (D-579): a job with tags starts on Sonnet.
-    expect((screen.getByTestId('job-model') as HTMLSelectElement).value).toBe('claude-sonnet-5-5');
+    // The tags go through tagging v2 (D-592); the other fields through jobs:*, with the library's default model.
+    expect(work.state.estimates[0]).toMatchObject({ kind: 'suggest', docIds: [D1, D2], fields: ['description'], regenerate: false });
+    expect(work.state.taggingEstimates[0]).toEqual({ docIds: [D1, D2], regenerate: false });
+    expect((screen.getByTestId('job-model') as HTMLSelectElement).value).toBe('claude-haiku-5-5');
+    // The tagging block: the tagging model read-only, what goes, tokens, cost, caps.
+    const block = screen.getByTestId('job-tagging-estimate');
+    expect(screen.getByTestId('tagging-model').textContent).toContain('Sonnet 5.5');
+    expect(screen.getByTestId('tagging-to-send').textContent).toBe('1 paper will be sent');
+    expect(screen.getByTestId('tagging-refused').textContent).toContain('its folder is not enabled');
+    expect(screen.getByTestId('tagging-cost').textContent).toContain('0.16');
+    expect(block.textContent).toContain('Cap of the run: $2.00');
+    expect(block.querySelector('select')).toBeNull();
+  });
+
+  it('with only tags: no model to choose, never jobs:* with tags, tagging:start on confirm', async () => {
+    const { work } = setup();
+    await screen.findByTestId('job-tagging-estimate');
+    fireEvent.click(screen.getByTestId('job-field-description'));
+    await waitFor(() => expect(screen.queryByTestId('job-model')).toBeNull());
+    expect(screen.queryByTestId('job-reasoning')).toBeNull();
+    await waitFor(() => expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('job-confirm'));
+    await waitFor(() => expect(work.state.taggingStarted).toEqual([{ docIds: [D1, D2], confirmed: true, regenerate: false }]));
+    expect(work.state.started).toHaveLength(0);
+    expect(work.state.estimates.every((e) => !e.fields.includes('tags'))).toBe(true);
+  });
+
+  it('blocks the confirmation when the tagging run would go over the cap', async () => {
+    setup({ tweak: (_ai, w) => void (w.state.taggingOverCap = true) });
+    expect(await screen.findByTestId('tagging-over-cap')).toBeTruthy();
+    expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('"Deepen with Opus": only the tags block, Opus shown, tagging:deepen on confirm', async () => {
+    const { work } = setup({ ids: [D1], deep: true });
+    expect((await screen.findByTestId('tagging-model')).textContent).toContain('Opus 5.5');
+    expect(screen.getByTestId('tagging-deep-note')).toBeTruthy();
+    expect(screen.queryByTestId('job-field-tags')).toBeNull();
+    expect(screen.queryByTestId('job-model')).toBeNull();
+    expect(screen.queryByTestId('job-regenerate')).toBeNull();
+    expect(work.state.taggingEstimates[0]).toEqual({ docIds: [D1], deep: true });
+    await waitFor(() => expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('job-confirm'));
+    await waitFor(() => expect(work.state.taggingDeepened).toEqual([{ docId: D1, confirmed: true }]));
+    expect(work.state.taggingStarted).toHaveLength(0);
+    expect(work.state.started).toHaveLength(0);
+  });
+
+  it('the tagging row follows the run, cancels it, then offers the review', async () => {
+    const { work } = setup({ dialog: false });
+    // The provider follows the events once the library is open (it asks for the jobs then).
+    await waitFor(() => expect(callsTo('jobs:list')).toHaveLength(1));
+    act(() => void work.handlers['tagging:start']!({ docIds: [D1, D2], confirmed: true }));
+    const row = await screen.findByTestId('tagging-indicator');
+    expect(row.getAttribute('data-state')).toBe('running');
+    expect(screen.getByTestId('tagging-text').textContent).toBe('AI proposals: 0/2 · $0.00');
+    act(() => work.taggingProgress({ done: 1, usd: 0.2 }));
+    expect(screen.getByTestId('tagging-text').textContent).toBe('AI proposals: 1/2 · $0.20');
+    fireEvent.click(screen.getByTestId('tagging-cancel'));
+    await waitFor(() => expect(work.state.taggingCancelled).toEqual(['run-1']));
+    act(() => work.taggingProgress({ state: 'done', done: 2 }));
+    expect(row.getAttribute('data-state')).toBe('done');
+    fireEvent.click(screen.getByTestId('tagging-review'));
+    expect(screen.getByTestId('probe').textContent).toBe('review');
+    fireEvent.click(screen.getByTestId('tagging-dismiss'));
+    expect(screen.queryByTestId('tagging-indicator')).toBeNull();
   });
 
   it('asks for a new estimate when the fields, model or "propose again" change, and shows skipped documents', async () => {
     const { work } = setup({
       tweak: (_ai, w) => {
         w.state.skipped = 1;
+        w.state.taggingSkipped = 1;
       },
     });
     await waitFor(() => expect(screen.getByTestId('job-skipped').textContent).toContain('1 document skipped'));
+    await waitFor(() => expect(screen.getByTestId('tagging-skipped').textContent).toContain('1 paper already tagged'));
     expect(screen.getByTestId('job-nothing')).toBeTruthy();
     expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('job-regenerate'));
     fireEvent.click(screen.getByTestId('job-field-summary'));
-    await waitFor(() => expect(work.state.estimates.at(-1)).toMatchObject({ regenerate: true, fields: ['tags', 'description', 'summary'] }));
+    await waitFor(() => expect(work.state.estimates.at(-1)).toMatchObject({ regenerate: true, fields: ['description', 'summary'] }));
+    expect(work.state.taggingEstimates.at(-1)).toEqual({ docIds: [D1, D2], regenerate: true });
   });
 
   it('warns when the job would go over the cap and does not allow it', async () => {
@@ -113,7 +178,9 @@ describe('bulk AI job: estimate, confirm, progress', () => {
     await waitFor(() => expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('job-confirm'));
     await waitFor(() => expect(work.state.started).toHaveLength(1));
-    expect(work.state.started[0]).toMatchObject({ confirmed: true, docIds: [D1, D2], fields: ['tags', 'description'] });
+    expect(work.state.taggingStarted).toEqual([{ docIds: [D1, D2], confirmed: true, regenerate: false }]);
+    expect(work.state.started[0]).toMatchObject({ confirmed: true, docIds: [D1, D2], fields: ['description'] });
+    expect(await screen.findByTestId('tagging-indicator')).toBeTruthy();
     const ind = await screen.findByTestId('job-indicator');
     expect(screen.getByTestId('job-text').textContent).toBe('AI proposals: 0/2 · $0.00');
 
@@ -132,11 +199,16 @@ describe('bulk AI job: estimate, confirm, progress', () => {
     expect(screen.queryByTestId('job-indicator')).toBeNull();
   });
 
-  it('shows the refusals of the start (no access, cap) in the dialog', async () => {
-    setup({ tweak: (_ai, w) => void (w.state.startError = new AppError('AI_PROVIDER_ERROR', 'x', { reason: 'no-access' })) });
+  it('shows the refusals of the start (no access, cap) in the dialog; the tagging run already started goes on and is not started twice', async () => {
+    const { work } = setup({ tweak: (_ai, w) => void (w.state.startError = new AppError('AI_PROVIDER_ERROR', 'x', { reason: 'no-access' })) });
     await waitFor(() => expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('job-confirm'));
     expect((await screen.findByTestId('job-error-note')).textContent).toContain('No access to Claude');
+    expect(work.state.taggingStarted).toHaveLength(1);
+    await waitFor(() => expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('job-confirm'));
+    await waitFor(() => expect(work.state.started).toHaveLength(2));
+    expect(work.state.taggingStarted).toHaveLength(1);
   });
 
   it('shows a job that was already running when the window opened, and a failed one with its reason', async () => {

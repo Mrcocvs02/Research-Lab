@@ -489,6 +489,7 @@
   },
   "jobs": {
     "label": "AI proposals job",
+    "tagging": "Tags from the full text",
     "running": "AI proposals: {{done}}/{{total}} · {{usd}}",
     "ended_done": "AI proposals ready: {{done}}/{{total}} · {{usd}}",
     "ended_cancelled": "AI proposals stopped: {{done}}/{{total}} done",

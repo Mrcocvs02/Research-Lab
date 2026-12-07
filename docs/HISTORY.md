@@ -129,3 +129,4 @@ Sintesi per fasi e onde; i dettagli stanno in git, `DECISIONS.md` e `STATUS.md`.
 
 ## 2026-12-07
 - **Onda 16, TAGGING-V2 onda A** (D-577..D-586): tre agenti Opus in worktree. T1 tag con peso, tagging v2 dall'HTML di arXiv e importatore; T2 rete v3 con parità sulla fixture di rb-algo e ricerca pesata; T3 integrazione nel worker del grafo. Budget: entry del main 1150 → 1160, lazy 700 → 770 KiB. Unita su `main` in locale, non pubblicata; e2e rimandati per memoria bassa.
+- **Onda 16b, TAGGING-V2 onda B** (D-587..D-597): design dell'interfaccia con architetto e revisore avversario Opus; tre compiti Opus (Mappa e rete; revisione pesata e un solo percorso di tagging; peso a mano, ricerca e importatore). Budget del renderer 2490 → 2530 KiB di JS. E2e nuovi verdi. Unita su `main` in locale, non pubblicata.

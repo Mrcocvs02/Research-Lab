@@ -379,7 +379,8 @@ export async function listReview(
     for (const field of fields) {
       const f = fieldOf(rec, REVIEW_KEY[field]);
       if (!f || f.review.status !== q.status) continue;
-      all.push({ docId: rec.id, title: rec.title, path: rec.path, revision: rec.revision, status: f.review.status, meta: f.meta, field, value: f.value, ...(f.review.originalValue !== undefined ? { originalValue: f.review.originalValue } : {}) } as ReviewItem);
+      const scores = field === 'tags' ? rec.ai.suggestedTagScores?.value : undefined;
+      all.push({ docId: rec.id, title: rec.title, path: rec.path, revision: rec.revision, status: f.review.status, meta: f.meta, field, value: f.value, ...(f.review.originalValue !== undefined ? { originalValue: f.review.originalValue } : {}), ...(scores ? { scores } : {}) } as ReviewItem);
     }
   }
   all.sort((a, b) => (a.meta.date < b.meta.date ? -1 : a.meta.date > b.meta.date ? 1 : a.docId < b.docId ? -1 : a.docId > b.docId ? 1 : a.field < b.field ? -1 : 1));

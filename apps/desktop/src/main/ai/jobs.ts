@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { latentOf } from '../features/vocab-pack/hook.js';
 import { labelResolver } from './vocab.js';
 import { estimateCostFromModels, activeTagNodes, cleanSuggestion, folderOf, aiVisible, suggestPrompt, suggestSchema, suggestSystem, taxonomyBlock, type SuggestClean, type SuggestField, type SuggestRaw } from '@rl/ai';
-import { AI_LIMITS, AppError, type AiTagScore, type AiJobStatus, type AiMeta, type DocumentId, type DocumentRecord, type ReasoningLevel, type ReviewStatus, type TokenUsage } from '@rl/core';
+import { AI_LIMITS, AppError, assertNotHaiku, type AiTagScore, type AiJobStatus, type AiMeta, type DocumentId, type DocumentRecord, type ReasoningLevel, type ReviewStatus, type TokenUsage } from '@rl/core';
 import type { z } from 'zod';
 import type { aiJobRequestSchema, aiPreviewSchema } from '@rl/core';
 import type { MainServices } from '../ipc/handlers/services.js';
@@ -178,6 +178,8 @@ async function plan(s: MainServices, ctx: AiCtx, req: JobRequest) {
 export async function estimateJob(s: MainServices, req: JobRequest) {
   const ctx = await loadCtx(s);
   assertModel(ctx.cfg, req.model);
+  // Haiku never produces tags (D-579): a job that asks for them needs Sonnet or Opus.
+  if (req.fields.includes('tags')) assertNotHaiku(req.model);
   const p = await plan(s, ctx, req);
   return { preview: p.preview, skipped: p.skipped, toSend: p.todo.length, calls: p.calls };
 }
@@ -193,6 +195,7 @@ export async function startJob(s: MainServices, req: JobRequest & { confirmed: b
   const ctx = await loadCtx(s);
   const { rt, cfg, provider } = ctx;
   assertModel(cfg, req.model);
+  if (req.fields.includes('tags')) assertNotHaiku(req.model);
   const monthUsd = (await monthUsage(rt, monthOf(new Date()))).usd;
   const cap = cfg.ai.usageCap.monthlyUsd;
   if (cap !== null && monthUsd >= cap) throw capError(monthUsd, cap);

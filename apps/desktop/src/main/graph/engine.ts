@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { AppError, type LibraryStore } from '@rl/core';
 import { atomicWriteFile } from '@rl/core/node';
-import { analyze, buildModel, similarTo, type Reason } from '@rl/graph';
+import { analyze, buildModel, similarTo, type Network, type NetworkInput, type PprParams, type Reason } from '@rl/graph';
 import { loadGraphDocs } from './inputs.js';
 import { cleanLeftovers, writeMeta } from './model-meta.js';
 
@@ -40,6 +40,18 @@ export interface SimilarItem {
   shared: { tags: string[]; citations: number; terms: string[] };
 }
 
+/** Progress of the paper network: `phase` as `buildNetwork` reports it (`scores`, `floor 1/3`, ...). */
+export interface NetworkProgress {
+  phase: string;
+  done: number;
+  total: number;
+}
+
+export interface NetworkArgs {
+  input: NetworkInput;
+  params?: Partial<PprParams>;
+}
+
 export interface CallHooks<P> {
   onProgress?: ((p: P) => void) | undefined;
   signal?: AbortSignal | undefined;
@@ -50,6 +62,8 @@ export interface GraphEngine {
   build(args: BuildArgs, hooks?: CallHooks<BuildProgress>): Promise<BuildSummary>;
   /** Closest documents to one, computed from titles, abstracts, keywords, citations and tags (no model needed). */
   similar(args: GraphStoreArgs & { docId: string; limit: number }, hooks?: { signal?: AbortSignal | undefined }): Promise<SimilarItem[]>;
+  /** The paper network v3 of weighted tags (D-583): only the edges travel back, never the matrices. */
+  network(args: NetworkArgs, hooks?: CallHooks<NetworkProgress>): Promise<Network>;
   dispose(): Promise<void>;
 }
 
@@ -101,6 +115,12 @@ export function createGraphEngine(deps: EngineDeps): GraphEngine {
         reasons: n.reasons,
         shared: { tags: (docs[n.j] as { tags: string[] }).tags.filter((t) => mine.has(t)).slice(0, 20), citations: n.citShared + (n.direct ? 1 : 0), terms: n.terms },
       }));
+    },
+
+    async network(args, hooks = {}) {
+      // Loaded on first use (D-445): neither the start of the app nor the graph build carry the network code.
+      const { buildNetwork } = await import('./network-op.js');
+      return buildNetwork(args.input, args.params, { ...(hooks.signal ? { signal: hooks.signal } : {}), ...(hooks.onProgress ? { onProgress: hooks.onProgress } : {}) });
     },
 
     async dispose() {},

@@ -110,17 +110,19 @@ export function buildEvidence(input: EvidenceInput, tau: number, k = EDGES_PER_N
 }
 
 /** Shortest chain from `from` to `to` over the evidence (similarity from 0.75 tau): cost 1 - e + 0.15 a step, at most 6 steps. Empty when none. */
-export function findPath(input: EvidenceInput, tau: number, from: string, to: string): EvidenceEdge[] {
+export function findPath<E extends Pick<EvidenceEdge, 'a' | 'b' | 'e'> = EvidenceEdge>(input: EvidenceInput, tau: number, from: string, to: string, compose?: (edges: EvidenceEdge[]) => E[]): E[] {
   if (from === to) return [];
-  const edges = pairEvidence(input, Math.round(tau * PATH_TAU_SHARE * 1000) / 1000);
-  const adj = new Map<string, Array<{ to: string; edge: EvidenceEdge }>>();
+  const pairs = pairEvidence(input, Math.round(tau * PATH_TAU_SHARE * 1000) / 1000);
+  // `compose` adds or replaces edges before the search (the tag network, D-583).
+  const edges = compose ? compose(pairs) : (pairs as unknown as E[]);
+  const adj = new Map<string, Array<{ to: string; edge: E }>>();
   for (const e of edges) {
     (adj.get(e.a) ?? adj.set(e.a, []).get(e.a)!).push({ to: e.b, edge: e });
     (adj.get(e.b) ?? adj.set(e.b, []).get(e.b)!).push({ to: e.a, edge: e });
   }
   for (const list of adj.values()) list.sort((x, y) => cmp(x.to, y.to));
   // Dijkstra over (paper, steps taken): the step limit is part of the state.
-  type Entry = { cost: number; node: string; steps: number; prev: Entry | null; edge: EvidenceEdge | null };
+  type Entry = { cost: number; node: string; steps: number; prev: Entry | null; edge: E | null };
   const heap: Entry[] = [{ cost: 0, node: from, steps: 0, prev: null, edge: null }];
   const less = (x: Entry, y: Entry) => x.cost - y.cost || x.steps - y.steps || cmp(x.node, y.node);
   const push = (v: Entry) => {
@@ -156,7 +158,7 @@ export function findPath(input: EvidenceInput, tau: number, from: string, to: st
   while (heap.length > 0) {
     const cur = pop();
     if (cur.node === to) {
-      const out: EvidenceEdge[] = [];
+      const out: E[] = [];
       for (let c: Entry | null = cur; c?.edge; c = c.prev) out.unshift(c.edge);
       return out;
     }

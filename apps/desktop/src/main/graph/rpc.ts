@@ -1,5 +1,6 @@
 import { AppError, type ErrorCode } from '@rl/core';
-import type { BuildArgs, BuildProgress, BuildSummary, CallHooks, GraphEngine, GraphStoreArgs, SimilarItem } from './engine.js';
+import type { Network } from '@rl/graph';
+import type { BuildArgs, BuildProgress, BuildSummary, CallHooks, GraphEngine, GraphStoreArgs, NetworkArgs, NetworkProgress, SimilarItem } from './engine.js';
 
 /** The part of `worker_threads.Worker` / `MessagePort` that the transport needs. */
 export interface Port {
@@ -7,9 +8,10 @@ export interface Port {
   on(event: string, listener: (...args: any[]) => void): unknown;
 }
 
-type Op = 'build' | 'similar' | 'dispose';
+type Op = 'build' | 'similar' | 'network' | 'dispose';
+type Progress = BuildProgress | NetworkProgress;
 type ToWorker = { id: number; op: Op; args: unknown } | { id: number; op: 'abort' };
-type FromWorker = { id: number; type: 'progress'; value: BuildProgress } | { id: number; type: 'result'; value: unknown } | { id: number; type: 'error'; code: string; message: string; aborted: boolean; reason?: string };
+type FromWorker = { id: number; type: 'progress'; value: Progress } | { id: number; type: 'result'; value: unknown } | { id: number; type: 'error'; code: string; message: string; aborted: boolean; reason?: string };
 
 /** Worker side: answers the calls of `createGraphClient` with `engine`. */
 export function serveGraph(port: Port, engine: GraphEngine): void {
@@ -22,11 +24,12 @@ export function serveGraph(port: Port, engine: GraphEngine): void {
     const { id } = msg;
     const ac = new AbortController();
     aborts.set(id, ac);
-    const hooks = { signal: ac.signal, onProgress: (value: BuildProgress) => port.postMessage({ id, type: 'progress', value } satisfies FromWorker) };
+    const hooks = { signal: ac.signal, onProgress: (value: Progress) => port.postMessage({ id, type: 'progress', value } satisfies FromWorker) };
     Promise.resolve()
       .then(async (): Promise<unknown> => {
         if (msg.op === 'build') return engine.build(msg.args as BuildArgs, hooks);
         if (msg.op === 'similar') return engine.similar(msg.args as GraphStoreArgs & { docId: string; limit: number }, hooks);
+        if (msg.op === 'network') return engine.network(msg.args as NetworkArgs, hooks);
         return engine.dispose();
       })
       .then(
@@ -46,7 +49,7 @@ export function serveGraph(port: Port, engine: GraphEngine): void {
 export function createGraphClient(port: Port, onExit?: () => void): GraphEngine {
   let nextId = 1;
   let dead: Error | null = null;
-  const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void; onProgress?: ((p: BuildProgress) => void) | undefined }>();
+  const pending = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void; onProgress?: ((p: Progress) => void) | undefined }>();
   const failAll = (error: Error) => {
     dead ??= error;
     for (const p of pending.values()) p.reject(error);
@@ -66,7 +69,7 @@ export function createGraphClient(port: Port, onExit?: () => void): GraphEngine 
     failAll(new AppError('IO_ERROR', 'The graph worker stopped', { reason: 'crash' }));
     onExit?.();
   });
-  const call = <T>(op: Op, args: unknown, hooks: CallHooks<BuildProgress> = {}): Promise<T> =>
+  const call = <T, P extends Progress = BuildProgress>(op: Op, args: unknown, hooks: CallHooks<P> = {}): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       if (dead) return reject(dead);
       if (hooks.signal?.aborted) return reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
@@ -76,7 +79,7 @@ export function createGraphClient(port: Port, onExit?: () => void): GraphEngine 
       pending.set(id, {
         resolve: (v) => (cleanup(), (resolve as (v: unknown) => void)(v)),
         reject: (e) => (cleanup(), reject(e)),
-        onProgress: hooks.onProgress,
+        onProgress: hooks.onProgress as ((p: Progress) => void) | undefined,
       });
       hooks.signal?.addEventListener('abort', onAbort, { once: true });
       port.postMessage({ id, op, args } satisfies ToWorker);
@@ -84,6 +87,7 @@ export function createGraphClient(port: Port, onExit?: () => void): GraphEngine 
   return {
     build: (args, hooks) => call<BuildSummary>('build', args, hooks),
     similar: (args, hooks) => call<SimilarItem[]>('similar', args, hooks),
+    network: (args, hooks) => call<Network, NetworkProgress>('network', args, hooks),
     dispose: () => call<void>('dispose', undefined),
   };
 }

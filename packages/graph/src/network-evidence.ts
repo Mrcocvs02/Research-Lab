@@ -24,7 +24,7 @@ const round = (x: number): number => Math.round(x * 1000) / 1000;
  * edge between two of them is dropped (the network speaks for the pair); a `tags` edge counts its display weight.
  * Without network edges the base comes back unchanged.
  */
-export function composeEvidence(base: readonly EvidenceEdge[], net: Network, tagged: ReadonlySet<string>): ComposedEdge[] {
+export function composeEvidence(base: readonly EvidenceEdge[], net: Pick<Network, 'edges'>, tagged: ReadonlySet<string>): ComposedEdge[] {
   if (net.edges.length === 0) return [...base];
   const out = new Map<string, ComposedEdge>();
   for (const e of base) {

@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { AppError, type Logger } from '@rl/core';
-import type { BuildProgress, CallHooks, GraphEngine } from './engine.js';
+import type { CallHooks, GraphEngine } from './engine.js';
 import { createGraphClient } from './rpc.js';
 
 export interface RawGraphWorker {
@@ -79,7 +79,7 @@ export function createGraphHost(options: GraphHostOptions): GraphHost {
     idle.unref?.();
   };
 
-  const run = async <T>(invoke: (w: Live, hooks: CallHooks<BuildProgress>) => Promise<T>, hooks: CallHooks<BuildProgress> = {}): Promise<T> => {
+  const run = async <T, P>(invoke: (w: Live, hooks: CallHooks<P>) => Promise<T>, hooks: CallHooks<P> = {}): Promise<T> => {
     clearTimeout(idle);
     const w = start();
     inFlight++;
@@ -140,6 +140,7 @@ export function createGraphHost(options: GraphHostOptions): GraphHost {
       similarTail = turn.then(noop, noop);
       return turn;
     },
+    network: (args, hooks) => run((w, h) => w.client.network(args, h), hooks),
     alive: () => raw !== null && !raw.gone,
     async dispose() {
       disposed = true;

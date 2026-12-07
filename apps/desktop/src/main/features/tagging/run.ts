@@ -100,16 +100,18 @@ const modelOf = (ctx: AiCtx, deep: boolean): string => {
   return m;
 };
 
-export async function estimateTagging(s: MainServices, req: { docIds: string[]; deep?: boolean | undefined }): Promise<TaggingEstimate> {
+export async function estimateTagging(s: MainServices, req: { docIds: string[]; deep?: boolean | undefined; regenerate?: boolean | undefined }): Promise<TaggingEstimate> {
   const ctx = await loadCtx(s);
-  return planRun(s, ctx, req.docIds, req.deep === true).then((p) => p.estimate);
+  return planRun(s, ctx, req.docIds, req.deep === true, req.regenerate === true).then((p) => p.estimate);
 }
 
-async function planRun(s: MainServices, ctx: AiCtx, docIds: readonly string[], deep: boolean) {
+/** Without `regenerate`, a paper that already has a full-text tagging is skipped (deep always redoes its one paper). */
+async function planRun(s: MainServices, ctx: AiCtx, docIds: readonly string[], deep: boolean, regenerate: boolean) {
   if (deep && docIds.length !== 1) throw new AppError('INVALID_REQUEST', 'Deepen works on one paper at a time');
   const model = modelOf(ctx, deep);
   const docs = await classifyDocs(ctx.rt, ctx.cfg, docIds);
-  const chars = await Promise.all(docs.allowed.map(async (d) => (await readCached(s, ctx.rt.libraryId, d))?.text.length ?? null));
+  const send = deep || regenerate ? docs.allowed : docs.allowed.filter((d) => !d.tagging);
+  const chars = await Promise.all(send.map(async (d) => (await readCached(s, ctx.rt.libraryId, d))?.text.length ?? null));
   const e = estimateRun(ctx.cfg.ai.models, model, chars, FIXED_CHARS + taggingSystem().length, ctx.cfg.ai.provider === 'claude-agent-sdk');
   const monthUsd = (await monthUsage(ctx.rt, monthOf(new Date()))).usd;
   const capUsd = ctx.cfg.ai.usageCap.monthlyUsd;
@@ -117,8 +119,9 @@ async function planRun(s: MainServices, ctx: AiCtx, docIds: readonly string[], d
   const usd = e.usd ?? 0;
   const estimate: TaggingEstimate = {
     model,
-    toSend: docs.allowed.length,
+    toSend: send.length,
     refused: docs.refused.map((r) => ({ docId: r.docId, reason: r.reason })),
+    skipped: docs.allowed.length - send.length,
     approxInputTokens: e.inputTokens,
     approxOutputTokens: e.outputTokens,
     estimatedUsd: e.usd,
@@ -128,7 +131,7 @@ async function planRun(s: MainServices, ctx: AiCtx, docIds: readonly string[], d
     overCap: usd > jobCapUsd || (capUsd !== null && monthUsd + usd > capUsd),
     exact: e.exact,
   };
-  return { model, docs: docs.allowed, estimate };
+  return { model, docs: send, estimate };
 }
 
 /* ------------------------------------------------ the run ------------------------------------------------ */
@@ -143,12 +146,12 @@ const runs = new Map<string, Run>();
 
 const emit = (s: MainServices, r: Run) => s.emit('tagging:progress', structuredClone(r.status));
 
-export async function startTagging(s: MainServices, req: { docIds: string[]; confirmed: boolean }, deep = false): Promise<{ runId: string }> {
+export async function startTagging(s: MainServices, req: { docIds: string[]; confirmed: boolean; regenerate?: boolean | undefined }, deep = false): Promise<{ runId: string }> {
   const ctx = await loadCtx(s);
   if ([...runs.values()].some((r) => r.libraryId === ctx.rt.libraryId && r.status.state === 'running')) throw new AppError('CONFLICT', 'A tagging run is already going on', { reason: 'busy' });
   const av = await availability(s, ctx.provider);
   if (!av.available || !ctx.provider) throw providerError(av);
-  const p = await planRun(s, ctx, req.docIds, deep);
+  const p = await planRun(s, ctx, req.docIds, deep, req.regenerate === true);
   if (p.docs.length === 0) throw new AppError('INVALID_REQUEST', 'No paper would be sent', { reason: 'nothing-to-send', refused: p.estimate.refused.length });
   if (p.estimate.overCap) throw new AppError('AI_BUDGET_EXCEEDED', 'This run would go over the spending cap', { estimatedUsd: p.estimate.estimatedUsd, jobCapUsd: p.estimate.jobCapUsd, capUsd: p.estimate.capUsd, monthUsd: p.estimate.monthUsd });
   await assertTokenCap(s, p.estimate.approxInputTokens);

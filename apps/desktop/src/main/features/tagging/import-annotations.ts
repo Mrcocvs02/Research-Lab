@@ -175,8 +175,11 @@ async function importNow(s: MainServices, rt: LibraryRuntime, paths: readonly st
   }
   const idOf = (id: string) => (id.startsWith('new:') ? real.get(id) : id);
   const written: DocumentId[] = [];
+  const deviceId = (await s.settings.get()).deviceId;
+  const side = (r: DocumentRecord) => ({ tagOrigin: r.tagOrigin ?? null, tagMeta: r.tagMeta ?? null, tagging: r.tagging ?? null });
   for (const d of plan.docs) {
-    await cs.documents.update(d.rec.id as DocumentId, (cur) => {
+    let before: ReturnType<typeof side> | null = null;
+    const after = await cs.documents.update(d.rec.id as DocumentId, (cur) => {
       if (!cur) throw new AppError('NOT_FOUND', 'Unknown document');
       const tags = [...cur.tags];
       const tagOrigin = { ...cur.tagOrigin };
@@ -190,6 +193,7 @@ async function importNow(s: MainServices, rt: LibraryRuntime, paths: readonly st
         added.push({ id, a });
       }
       if (added.length === 0) return cur;
+      before = side(cur);
       for (const { id, a } of added) {
         if (Object.keys(tagMeta).length >= TAG_META_MAX && !tagMeta[id]) continue;
         const b = a.broader === null ? undefined : idOf(a.broader);
@@ -213,6 +217,9 @@ async function importNow(s: MainServices, rt: LibraryRuntime, paths: readonly st
         updatedAt: now,
       };
     });
+    if (before === null) continue;
+    // The store logs the tags; their provenance, weights and tagging record are logged here so that undo restores them too.
+    await cs.appendLog({ type: 'change', at: now, deviceId, actor: 'user', target: { kind: 'document', id: d.rec.id }, action: 'tags.update', before, after: side(after) });
     written.push(d.rec.id as DocumentId);
   }
   result.changeId = changeId;

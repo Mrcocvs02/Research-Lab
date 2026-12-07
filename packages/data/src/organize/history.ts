@@ -74,6 +74,8 @@ const sameSet = (a: unknown, b: unknown) => canonical([...(Array.isArray(a) ? a 
  * writes the user-owned fields below (never a path, id, hash, alias path, AI field or legacy leftovers), and the
  * result is validated with the schema of the file before anything is written.
  */
+/** Fields a `tags.update` entry may carry besides `tags`. */
+const TAG_SIDE_FIELDS = ['tagOrigin', 'mainTags', 'tagMeta', 'tagging'] as const;
 const DOCUMENT_RESTORABLE = new Set<string>(['title', 'authors', 'year', 'type', 'ref', 'doi', 'arxivId', 'userDescription', 'study', 'extracted', 'publication', 'tags']);
 /** AI fields a review decision changes (`ai.review` entries hold the whole field before and after, or null when absent). */
 const AI_RESTORABLE = new Set<string>(['summary', 'description', 'keywords', 'synonyms', 'suggestedTags', 'suggestedNewTags', 'relations']);
@@ -108,9 +110,9 @@ export function restoreDocument(cur: DocumentRecord, entries: readonly ChangeEnt
     if (e.action === 'tags.update') {
       const before = obj(e.before);
       const after = obj(e.after);
-      checkKeys(before, new Set(['tags', 'tagOrigin', 'mainTags']), 'a document');
-      // An entry holds the tags, and/or the hand-fixed main values (D-521) that went with them; each part is checked and restored on its own.
-      if ('tags' in before || 'tags' in after || !('mainTags' in before || 'mainTags' in after)) {
+      checkKeys(before, new Set(['tags', ...TAG_SIDE_FIELDS]), 'a document');
+      // An entry holds the tags, and/or the hand-fixed main values (D-521) or the tag weights (D-577) that went with them; each part is checked and restored on its own.
+      if ('tags' in before || 'tags' in after || !TAG_SIDE_FIELDS.some((k) => k in before || k in after)) {
         if (!sameSet(next['tags'], after['tags'])) throw conflict('The tags of a document', { id: cur.id });
         next['tags'] = before['tags'];
       }
@@ -118,6 +120,12 @@ export function restoreDocument(cur: DocumentRecord, entries: readonly ChangeEnt
       if ('tagOrigin' in before) {
         if (before['tagOrigin'] === null) delete next['tagOrigin'];
         else next['tagOrigin'] = before['tagOrigin'];
+      }
+      // Weights and tagging record of the tags (D-577): restored like the provenance; null = absent.
+      for (const k of ['tagMeta', 'tagging'] as const) {
+        if (!(k in before)) continue;
+        if (before[k] === null) delete next[k];
+        else next[k] = before[k];
       }
       if ('mainTags' in before || 'mainTags' in after) {
         if (canonical(next['mainTags'] ?? null) !== canonical(after['mainTags'] ?? null)) throw conflict('The fixed values of a document', { id: cur.id });
@@ -474,6 +482,12 @@ export class HistoryService {
       for (const e of docEntries.get(id) as ChangeEntry[]) {
         if (e.action === 'tags.update' && ('mainTags' in obj(e.before) || 'mainTags' in obj(e.after))) {
           await cs.appendLog({ type: 'change', at: now, deviceId: this.c.deviceId, actor: e.actor, target: { kind: 'document', id }, action: 'tags.update', before: { mainTags: obj(e.after)['mainTags'] ?? null }, after: { mainTags: obj(e.before)['mainTags'] ?? null } });
+        }
+        // And the tag weights (D-577), logged by whoever wrote them.
+        const side = ['tagOrigin', 'tagMeta', 'tagging'].filter((k) => !('tags' in obj(e.before)) && k in obj(e.before));
+        if (e.action === 'tags.update' && side.length > 0) {
+          const pick = (r: Rec) => Object.fromEntries(side.map((k) => [k, r[k] ?? null]));
+          await cs.appendLog({ type: 'change', at: now, deviceId: this.c.deviceId, actor: e.actor, target: { kind: 'document', id }, action: 'tags.update', before: pick(obj(e.after)), after: pick(obj(e.before)) });
         }
       }
     }

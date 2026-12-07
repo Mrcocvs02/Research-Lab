@@ -251,6 +251,7 @@ async function applyNow(s: MainServices, rt: LibraryRuntime, decisions: Decision
     const nodeIds = p.newNodes.map((t) => idByLabel.get(norm(t.label))).filter((x): x is string => x !== undefined);
     const tagIds = [...p.addTagIds, ...nodeIds];
     try {
+      let side: { before: Record<string, unknown>; after: Record<string, unknown> } | null = null;
       const recd = await cs.documents.update(p.rec.id, (cur) => {
         if (!cur) throw new AppError('NOT_FOUND', 'Unknown document');
         const f = fieldOf(cur, p.key);
@@ -265,9 +266,12 @@ async function applyNow(s: MainServices, rt: LibraryRuntime, decisions: Decision
           tagOrigin[t] = 'ai'; // provenance (D-494): an accepted AI proposal; a tag already there keeps its own
         }
         const tagMeta = metaOnAccept(cur, p, added, tags, (label) => idByLabel.get(norm(label)));
+        // The provenance and weights are logged apart (the store logs the tags), so that undo restores them too.
+        if (added.length > 0 || tagMeta) side = { before: { tagOrigin: cur.tagOrigin ?? null, tagMeta: cur.tagMeta ?? null }, after: { tagOrigin, tagMeta: tagMeta ?? cur.tagMeta ?? null } };
         return { ...cur, tags, ...(Object.keys(tagOrigin).length > 0 ? { tagOrigin } : {}), ...(tagMeta ? { tagMeta } : {}), ai: { ...cur.ai, [p.key]: p.next }, updatedAt: now } as DocumentRecord;
       });
       for (const n of nodeIds) usedNodes.add(n);
+      if (side) await cs.appendLog({ type: 'change', at: now, deviceId, actor: 'user', target: { kind: 'document', id: p.rec.id }, action: 'tags.update', ...(side as { before: Record<string, unknown>; after: Record<string, unknown> }) });
       await cs.appendLog({
         type: 'change',
         at: now,

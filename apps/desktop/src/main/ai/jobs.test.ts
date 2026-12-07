@@ -57,7 +57,7 @@ const fail = (r: IpcEnvelope) => {
   if (r.ok) throw new Error('expected an error');
   return r.error;
 };
-const req = (over: Record<string, unknown> = {}) => ({ kind: 'suggest', docIds: [hex(1), hex(2), hex(3)], fields: ['tags', 'description'], model: 'claude-haiku-5-5', reasoning: 'low', ...over });
+const req = (over: Record<string, unknown> = {}) => ({ kind: 'suggest', docIds: [hex(1), hex(2), hex(3)], fields: ['tags', 'description'], model: 'claude-sonnet-5-5', reasoning: 'low', ...over });
 const sends = async () => (await store.readLog({ type: 'ai-send' })) as any[];
 const bigSend = () => ({ type: 'ai-send' as const, at: new Date().toISOString(), deviceId: 'd', provider: 'mock' as const, model: 'claude-haiku-5-5', purpose: 'chat', docIds: [], folders: [], approxInputTokens: 1, estimatedCostUsd: 5, confirmed: true });
 
@@ -89,6 +89,15 @@ afterEach(async () => {
   await whenJobsIdle();
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   await rm(local, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+});
+
+describe('Haiku and tags (D-579)', () => {
+  it('refuses Haiku for a job that produces tags, and allows it for the other fields', async () => {
+    const call = harness();
+    expect(fail(await call('jobs:estimate', req({ model: 'claude-haiku-5-5' }))).details).toMatchObject({ reason: 'haiku-not-for-tags' });
+    expect(fail(await call('jobs:start', req({ model: 'claude-haiku-5-5', confirmed: true }))).details).toMatchObject({ reason: 'haiku-not-for-tags' });
+    expect(ok(await call('jobs:estimate', req({ model: 'claude-haiku-5-5', fields: ['description'] }))).toSend).toBe(2);
+  });
 });
 
 describe('jobs:estimate', () => {

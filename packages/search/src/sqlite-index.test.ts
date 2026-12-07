@@ -625,7 +625,20 @@ describe('weighted tags (relevance order)', () => {
     expect((await index.searchPage({ text: '', filters: { tags: ['t-root'] } })).hits.map((h) => h.docId)).toEqual([docId('direct'), docId('child')]);
   });
 
-  it('leaves results and scores unchanged for a library without weights', async () => {
+  it('ranks an untagged text match below a tag at 0.2 below a tag at 1.0, at equal bm25', async () => {
+    // Same title and the same tag words ("spin", "glass"), but split over two tags: no tag of `split` holds the whole query.
+    const split = makeDoc({ seed: 'split', title: 'Spin glass dynamics', tags: ['t-spin', 't-glassy'] }, { tagTerms: { 't-spin': ['Spin'], 't-glassy': ['glass'] } });
+    const one = (seed: string, weight: number) =>
+      makeDoc({ seed, title: 'Spin glass dynamics', tags: ['t-glass'] }, { tagTerms: { 't-glass': ['Spin glass'] }, tagWeights: { 't-glass': weight } });
+    await index.upsertMany([split, one('light', 0.2), one('heavy', 1)]);
+    const hits = (await index.searchPage({ text: 'spin glass' })).hits;
+    expect(hits.map((h) => h.docId)).toEqual([docId('heavy'), docId('light'), docId('split')]);
+    const [h, l, u] = hits.map((x) => x.score);
+    expect(h! / u!).toBeCloseTo(1.5, 9);
+    expect(l! / u!).toBeCloseTo(1.1, 9);
+  });
+
+  it('gives the same results and scores with weights all at 1.0 as without weights', async () => {
     const docs = (w?: number) => [tagged('one', w), tagged('two', w, { abstract: 'spin glass again' }), makeDoc({ seed: 'plain', title: 'Spin glass without tags' })];
     await index.upsertMany(docs());
     const before = await index.searchPage({ text: 'spin glass' });

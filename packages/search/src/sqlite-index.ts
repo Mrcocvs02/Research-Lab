@@ -481,18 +481,18 @@ export class SqliteSearchIndex implements SearchIndex {
       docLevel.add(r.id);
     }
     for (const r of pageRows) scores.set(r.d, (scores.get(r.d) ?? 0) + PAGE_SCORE_WEIGHT * r.s);
-    if (scores.size > 0 && this.hasWeights()) this.weighScores(scores, tagWeightSql(query.filters, parsed.filters), parsed.words);
+    if (scores.size > 0) this.weighScores(scores, tagWeightSql(query.filters, parsed.filters), parsed.words);
     return { mode: 'text', where, match: parsed.match, scored: [...scores].map(([id, score]) => ({ id, score })), docLevel, listWeight: null };
   }
 
-  /** True when some tag has a weight other than 1: without weights the ranking is left exactly as it was. */
+  /** True when some tag has a weight other than 1: without weights a filter-only list keeps the title order. */
   private hasWeights(): boolean {
     return this.h.prepare('SELECT 1 AS one FROM doc_tag WHERE weight <> 1 LIMIT 1').get() !== undefined;
   }
 
   /**
    * score x (1 + 0.5 T): T from the tag filters when there are any, else the best weight of the document's own tags whose
-   * words contain every word of the text (1 when no tag of the document does: a weight only ever lowers its own tag).
+   * words contain every word of the text (0 when no tag of the document does: a tag of low relevance still counts, never against).
    */
   private weighScores(scores: Map<number, number>, byFilters: Where | null, words: string[]): void {
     const idsJson = JSON.stringify([...scores.keys()]);
@@ -509,8 +509,8 @@ export class SqliteSearchIndex implements SearchIndex {
         )
         .all(idsJson, ...words.map((w) => `%${likeEscape(w)}%`)) as typeof rows;
     } else rows = [];
-    const t = new Map(rows.map((r) => [r.id, r.t ?? 1]));
-    for (const [id, s] of scores) scores.set(id, s * (1 + TAG_WEIGHT_SHARE * (t.get(id) ?? 1)));
+    const t = new Map(rows.map((r) => [r.id, r.t ?? 0]));
+    for (const [id, s] of scores) scores.set(id, s * (1 + TAG_WEIGHT_SHARE * (t.get(id) ?? 0)));
   }
 
   /** List mode: SELECT extra, ORDER BY and their parameters (relevance = by tag weight, then by title). */

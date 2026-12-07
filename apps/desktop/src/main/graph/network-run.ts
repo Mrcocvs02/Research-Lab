@@ -41,13 +41,15 @@ const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
  * group tags are not nodes) with their weight, no closure over the ancestors; names are the labels. Papers without such a tag are
  * left out: they would only change the library size the idf and the floor are read from.
  */
-export function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): PreparedNetwork {
+export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): Promise<PreparedNetwork> {
   const nodes = new Map((view.tax?.nodes ?? []).map((n) => [n.id, n]));
   const keywords = keywordTagIds(view.tax);
   const papers: Record<string, Record<string, number>> = {};
   const names: Record<string, string> = {};
   const tagged = new Set<string>();
-  for (const rec of view.records) {
+  for (const [i, rec] of view.records.entries()) {
+    // A breath for the event loop now and then: 2000 papers of 30 tags take a few hundred ms on a slow machine.
+    if (i % 250 === 249) await new Promise((r) => setImmediate(r));
     const tags: Record<string, number> = {};
     let count = 0;
     for (const id of rec.tags) {
@@ -67,6 +69,14 @@ export function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): Prepar
     h.update(JSON.stringify([id, Object.keys(tags).sort(byCodePoint).map((t) => [t, tags[t]])]));
   }
   return { input: { papers, names }, key: h.digest('hex'), tagged };
+}
+
+const prepared = new WeakMap<object, Promise<PreparedNetwork>>();
+/** The input of a view, computed once per view (a view is rebuilt when a document or the taxonomy changes). */
+function preparedOf(view: LibraryView): Promise<PreparedNetwork> {
+  let p = prepared.get(view);
+  if (!p) prepared.set(view, (p = networkInput(view)));
+  return p;
 }
 
 /** `tags` or `text` for the papers in view: `auto` asks that 70 % of them have 3 tags or more. */
@@ -168,7 +178,7 @@ export interface ScopedNetwork {
 export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags = false): Promise<ScopedNetwork | null> {
   const rt = await s.runtime.require();
   const view = await loadView(rt);
-  const p = networkInput(view);
+  const p = await preparedOf(view);
   const wanted = await scopeIds(rt, view, scope);
   const inScope = (id: string): boolean => !wanted || wanted.has(id);
   const setting = (await rt.store.readConfig().catch(() => null))?.graph?.paperNetwork ?? 'auto';
@@ -177,9 +187,7 @@ export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags =
   const { net, cached } = await networkOf(s, rt, p);
   const result: PaperNetworkResult = {
     mode,
-    edges: net.edges
-      .filter((e) => inScope(e.source) && inScope(e.target))
-      .map((e) => ({ ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) })),
+    edges: net.edges.filter((e) => inScope(e.source) && inScope(e.target)).map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) })),
     isolated: net.isolated.filter(inScope),
     floor: net.floor,
     papers: Object.keys(p.input.papers).length,

@@ -1,4 +1,4 @@
-import { AppError, DEFAULT_MODELS, type ChatEvent, type ChatRequest, type CostEstimate, type ModelConfig, type StructuredRequest, type StructuredResult } from '@rl/core';
+import { AppError, DEFAULT_MODELS, RELEVANCE_SCALE, TAG_ASPECTS, TAG_ROLES, type ChatEvent, type ChatRequest, type CostEstimate, type ModelConfig, type StructuredRequest, type StructuredResult } from '@rl/core';
 import { approxTokens, estimateCostFromModels } from './pricing.js';
 import { parseTaxonomyBlock } from './suggest.js';
 import { isToolResult } from './tools.js';
@@ -78,7 +78,9 @@ export function parseToolDirectives(text: string): Array<{ name: string; input: 
  * the other fields. Deterministic, so that the e2e can predict it.
  */
 export function mockStructured(request: { schema: unknown; prompt: string }): unknown {
-  const keys = Object.keys((request.schema as { shape?: Record<string, unknown> }).shape ?? {});
+  const shape = (request.schema as { shape?: Record<string, { element?: { shape?: Record<string, unknown> } }> }).shape ?? {};
+  if (shape.tags?.element?.shape?.aspect) return mockTagging(request.prompt);
+  const keys = Object.keys(shape);
   const data = (/<<<DATA[\s\S]*?DATA>>>/.exec(request.prompt)?.[0] ?? '').toLowerCase();
   const nodes = parseTaxonomyBlock(request.prompt);
   const hits = nodes.filter((n) => n.label.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.length >= 3 && data.includes(w))).slice(0, 3);
@@ -105,6 +107,29 @@ export function mockStructured(request: { schema: unknown; prompt: string }): un
     else if (k === 'sections') out[k] = ['problem', 'contribution', 'method', 'results', 'data', 'limits'].map((key) => ({ key, text: `Mock ${key} of the paper.`, pages: [1] }));
   }
   return out;
+}
+
+/**
+ * Tagging v2 answer (only for its schema): 44 tags, the library candidates of the TAXONOMY block reused by their exact label (at most
+ * half), the rest new; weights cycle over the scale; each quote is 8 words copied from the paper text, so it passes the check.
+ */
+function mockTagging(prompt: string): unknown {
+  const words = (/<<<DATA paper\n[\s\S]*?\n\n([\s\S]*?)\nDATA>>>/.exec(prompt)?.[1] ?? '').split(/\s+/).filter(Boolean);
+  const reused = [...(/<<<TAXONOMY\n([\s\S]*?)TAXONOMY>>>/.exec(prompt)?.[1] ?? '').matchAll(/^- (.+?) \|/gm)].map((m) => m[1]!).slice(0, 22);
+  const labels = [...reused, ...Array.from({ length: 44 - reused.length }, (_, i) => `mock concept ${i + 1}`)];
+  return {
+    summary: 'Mock summary of the paper.',
+    tags: labels.map((label, i) => ({
+      label,
+      aspect: TAG_ASPECTS[i % TAG_ASPECTS.length],
+      definition: `Mock definition of ${label}.`,
+      synonyms: [],
+      broader: '',
+      relevance: RELEVANCE_SCALE[4 - (i % 5)],
+      role: TAG_ROLES[i % TAG_ROLES.length],
+      evidence: words.length >= 8 ? [{ section: 'Text', quote: words.slice((i * 8) % (words.length - 7), ((i * 8) % (words.length - 7)) + 8).join(' ') }] : [],
+    })),
+  };
 }
 
 /** Labels for the clusters of a `graph:labels` prompt (`id:` and `terms:` lines of its DATA blocks): the first two terms, capitalised. */

@@ -71,6 +71,19 @@ describe('review:list and review:stats', () => {
     expect(ok(await call('review:stats')).pending).toMatchObject({ tags: 1, newTags: 1, description: 1, keywords: 1, summary: 1, synonyms: 0, relations: 0 });
     // Documents with at least one proposal waiting (the dot next to the badge of Review), not proposals.
     expect(ok(await call('review:stats')).pendingDocs).toBeGreaterThan(0);
+    // Proposals without weights have no `scores`.
+    expect(l.items[0].scores).toBeUndefined();
+  });
+
+  it('lists the tags with their weights, origin and detail (suggestedTagScores)', async () => {
+    const scores = [
+      { id: 'a', weight: 0.8, origin: 'ai', meta: { aspect: 'methodology', role: 'method_used', evidence: { section: 'Intro', quote: 'We use alpha.' }, model: 'm', at: NOW } },
+      { id: 'b', weight: 0.4, origin: 'ancestor' },
+    ];
+    await store.documents.put(doc(3, { suggestedTags: field(['a', 'b']), suggestedTagScores: field(scores) }));
+    const l = ok(await harness()('review:list', { docIds: [hex(3)] }));
+    expect(l.items).toHaveLength(1);
+    expect(l.items[0]).toMatchObject({ field: 'tags', scores: [{ id: 'a', weight: 0.8, meta: { aspect: 'methodology', evidence: { quote: 'We use alpha.' } } }, { id: 'b', origin: 'ancestor' }] });
   });
 });
 
@@ -142,6 +155,17 @@ describe('review:decide', () => {
     expect(r.document.ai.suggestedNewTags).toMatchObject({ review: { status: 'edited' }, value: [{ label: 'Delta waves', parentId: 'a' }] });
     expect(r.document.ai.suggestedNewTags.review.originalValue).toHaveLength(2);
     expect(fail(await call('review:decide', { docId: hex(1), field: 'newTags', decision: 'accept', keepNewTags: [{ index: 5 }] })).details).toMatchObject({ conflict: 'not-proposed' });
+  });
+
+  it('accepts part of 40 new tags (no limit of 20 on keepNewTags)', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ label: `New ${i}`, parentId: null, aliases: [], weight: 0.6 }));
+    await store.documents.put(doc(4, { suggestedNewTags: field(many) }));
+    const keep = Array.from({ length: 39 }, (_, i) => ({ index: i + 1 }));
+    const r = ok(await harness()('review:decide', { docId: hex(4), field: 'newTags', decision: 'accept', keepNewTags: keep }));
+    expect(r.createdNodeIds).toHaveLength(39);
+    expect(r.document.tags).toHaveLength(39);
+    expect(r.document.ai.suggestedNewTags.review.status).toBe('edited');
+    expect((await store.readTaxonomy()).nodes.some((n) => n.label === 'New 0')).toBe(false);
   });
 
   it('rejects an invalid correction before writing anything', async () => {

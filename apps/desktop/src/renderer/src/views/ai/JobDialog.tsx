@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AI_LIMITS, isHaikuModel, taggingModel, type AiJobField, type Channels, type ReasoningLevel, type ResponseOf } from '@rl/core';
+import { AI_LIMITS, type AiJobField, type Channels, type ReasoningLevel, type ResponseOf, type TaggingEstimate } from '@rl/core';
 import { Dialog } from '../../components/Dialog';
 import { CheckField, ErrorNote } from '../../components/ui';
 import { useAiUi } from '../../lib/aiUi';
@@ -20,18 +20,12 @@ export const JOB_FIELDS: AiJobField[] = ['tags', 'description', 'summary', 'keyw
 const REASONING: ReasoningLevel[] = ['low', 'medium', 'high'];
 
 /**
- * Bulk AI job (selection of the library, or one document): choose fields, model and reasoning, see what would go and
- * what it would cost (`jobs:estimate`, nothing is sent), then confirm (`jobs:start`). Progress follows in the status bar.
+ * Bulk AI job (selection of the library, or one document): choose fields, see what would go and what it would cost, then
+ * confirm. Tags go through tagging v2 (D-592: `tagging:estimate`, then `tagging:start`), always with the tagging model, never a
+ * model chosen here (never Haiku); the other fields through `jobs:estimate`/`jobs:start` with the model and reasoning chosen.
+ * `deep`: "Deepen the tags with Opus" on one paper (`tagging:deepen`), only the tags block. Progress follows in Activity.
  */
-function tagModelOf(config: Parameters<typeof taggingModel>[0], fallback: string): string {
-  try {
-    return taggingModel(config, 'default');
-  } catch {
-    return fallback; // no Sonnet or Opus configured: the job's own refusal explains it
-  }
-}
-
-export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): void }) {
+export function JobDialog({ docIds, onClose, deep = false }: { docIds: string[]; onClose(): void; deep?: boolean }) {
   const { t } = useTranslation();
   const { config } = useApp();
   const { refresh } = useJobs();
@@ -42,12 +36,15 @@ export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): vo
   const [fields, setFields] = useState<AiJobField[]>(['tags', 'description']);
   const [modelChoice, setModel] = useState<string | null>(null);
   const [reasoningChoice, setReasoning] = useState<ReasoningLevel | null>(null);
-  const fallback = config?.ai.defaultModel ?? models[0]?.id ?? '';
-  // Tags are never made with Haiku (D-579): a job that tags starts on the tagging model (Sonnet) unless the user picks another.
-  const model = modelChoice ?? (config && fields.includes('tags') && isHaikuModel(fallback) ? tagModelOf(config, fallback) : fallback);
+  const model = modelChoice ?? config?.ai.defaultModel ?? models[0]?.id ?? '';
+  const tagsOn = deep || fields.includes('tags');
+  const others = useMemo(() => (deep ? [] : fields.filter((f) => f !== 'tags')), [deep, fields]);
   const reasoning = reasoningChoice ?? config?.ai.defaultReasoning ?? 'low';
   const [regenerate, setRegenerate] = useState(false);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
+  const [tagEst, setTagEst] = useState<TaggingEstimate | null>(null);
+  // A tagging run already started by a confirmation whose second half (the other fields) failed: a retry does not start it again.
+  const tagsStarted = useRef(false);
   const [error, setError] = useState<unknown>(null);
   const [starting, setStarting] = useState(false);
   const ticket = useRef(0);
@@ -64,28 +61,36 @@ export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): vo
   }, [noFolders]);
 
   const tooMany = docIds.length > AI_LIMITS.jobDocs;
-  const request = useMemo(() => ({ kind: 'suggest' as const, docIds, fields, model, reasoning, regenerate, pipeline: 'analysis' as const }), [docIds, fields, model, reasoning, regenerate]);
+  const request = useMemo(() => ({ kind: 'suggest' as const, docIds, fields: others, model, reasoning, regenerate, pipeline: 'analysis' as const }), [docIds, others, model, reasoning, regenerate]);
 
   useEffect(() => {
     setEstimate(null);
+    setTagEst(null);
     setError(null);
-    if (tooMany || fields.length === 0 || model === '') return;
+    if (tooMany) return;
     const mine = ++ticket.current;
-    rl.invoke('jobs:estimate', request).then(
-      (r) => mine === ticket.current && setEstimate(r),
-      (e: unknown) => mine === ticket.current && setError(e),
-    );
-  }, [request, tooMany, fields.length, model]);
+    const fail = (e: unknown) => mine === ticket.current && setError(e);
+    if (tagsOn) rl.invoke('tagging:estimate', { docIds, ...(deep ? { deep: true } : { regenerate }) }).then((r) => mine === ticket.current && setTagEst(r), fail);
+    if (others.length > 0 && model !== '') rl.invoke('jobs:estimate', request).then((r) => mine === ticket.current && setEstimate(r), fail);
+  }, [request, tooMany, tagsOn, others.length, model, docIds, deep, regenerate]);
 
   const toggle = (f: AiJobField) => setFields((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : JOB_FIELDS.filter((x) => x === f || cur.includes(x))));
   const p = estimate?.preview;
-  const canStart = Boolean(estimate && p && estimate.toSend > 0 && !p.overCap && !blocked && !starting);
+  const tagsGo = tagsOn && !tagsStarted.current && (tagEst?.toSend ?? 0) > 0;
+  const jobGo = others.length > 0 && Boolean(estimate && estimate.toSend > 0);
+  const ready = (!tagsOn || tagEst !== null) && (others.length === 0 || estimate !== null);
+  const canStart = ready && (tagsGo || jobGo) && !tagEst?.overCap && !p?.overCap && !blocked && !starting;
+  const modelName = (id: string) => models.find((m) => m.id === id)?.label || id;
 
   const start = async () => {
     setStarting(true);
     setError(null);
     try {
-      await rl.invoke('jobs:start', { ...request, confirmed: true });
+      if (tagsGo) {
+        await (deep ? rl.invoke('tagging:deepen', { docId: docIds[0]!, confirmed: true }) : rl.invoke('tagging:start', { docIds, confirmed: true, regenerate }));
+        tagsStarted.current = true;
+      }
+      if (jobGo) await rl.invoke('jobs:start', { ...request, confirmed: true });
       info(t('jobs.started'));
       void refresh();
       onClose();
@@ -97,38 +102,42 @@ export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): vo
 
   if (loading || noFolders) return null;
   return (
-    <Dialog title={t('jobs.dialog.title')} onClose={onClose} testId="job-dialog">
+    <Dialog title={t(deep ? 'jobs.taggingEst.deepTitle' : 'jobs.dialog.title')} onClose={onClose} testId="job-dialog">
       <div className="dlg-scroll">
         <p>{t('jobs.dialog.intro', { count: docIds.length })}</p>
-        <fieldset className="group">
-          <legend>{t('jobs.dialog.fields')}</legend>
-          {JOB_FIELDS.map((f) => (
-            <CheckField key={f} label={t(`jobs.fields.${f}`)} checked={fields.includes(f)} onChange={() => toggle(f)} data-testid={`job-field-${f}`} />
-          ))}
-        </fieldset>
-        <div className="two-col">
-          <div className="field">
-            <label htmlFor={ids.model}>{t('chat.model')}</label>
-            <select id={ids.model} value={model} onChange={(e) => setModel(e.target.value)} data-testid="job-model">
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label || m.id}
-                </option>
-              ))}
-            </select>
+        {!deep && (
+          <fieldset className="group">
+            <legend>{t('jobs.dialog.fields')}</legend>
+            {JOB_FIELDS.map((f) => (
+              <CheckField key={f} label={t(`jobs.fields.${f}`)} checked={fields.includes(f)} onChange={() => toggle(f)} data-testid={`job-field-${f}`} />
+            ))}
+          </fieldset>
+        )}
+        {others.length > 0 && (
+          <div className="two-col">
+            <div className="field">
+              <label htmlFor={ids.model}>{t('chat.model')}</label>
+              <select id={ids.model} value={model} onChange={(e) => setModel(e.target.value)} data-testid="job-model">
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label || m.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={ids.reasoning}>{t('chat.reasoning')}</label>
+              <select id={ids.reasoning} value={reasoning} onChange={(e) => setReasoning(e.target.value as ReasoningLevel)} data-testid="job-reasoning">
+                {REASONING.map((r) => (
+                  <option key={r} value={r}>
+                    {t(`settings.library.reasoning${r === 'low' ? 'Low' : r === 'medium' ? 'Medium' : 'High'}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor={ids.reasoning}>{t('chat.reasoning')}</label>
-            <select id={ids.reasoning} value={reasoning} onChange={(e) => setReasoning(e.target.value as ReasoningLevel)} data-testid="job-reasoning">
-              {REASONING.map((r) => (
-                <option key={r} value={r}>
-                  {t(`settings.library.reasoning${r === 'low' ? 'Low' : r === 'medium' ? 'Medium' : 'High'}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <CheckField label={t('jobs.dialog.regenerate')} hint={t('jobs.dialog.regenerateHint')} checked={regenerate} onChange={(e) => setRegenerate(e.target.checked)} data-testid="job-regenerate" />
+        )}
+        {!deep && <CheckField label={t('jobs.dialog.regenerate')} hint={t('jobs.dialog.regenerateHint')} checked={regenerate} onChange={(e) => setRegenerate(e.target.checked)} data-testid="job-regenerate" />}
 
         <section className="group" aria-live="polite" data-testid="job-estimate">
           <h3>{t('jobs.dialog.estimate')}</h3>
@@ -139,8 +148,31 @@ export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): vo
             </div>
           )}
           {tooMany && <ErrorNote testId="job-too-many">{t('jobs.dialog.tooMany', { limit: AI_LIMITS.jobDocs })}</ErrorNote>}
-          {fields.length === 0 && <p className="hint">{t('jobs.dialog.noFields')}</p>}
-          {!estimate && !error && !tooMany && fields.length > 0 && <p className="hint">{t('common.loading')}</p>}
+          {!tagsOn && others.length === 0 && <p className="hint">{t('jobs.dialog.noFields')}</p>}
+          {!ready && !error && !tooMany && <p className="hint">{t('common.loading')}</p>}
+          {tagEst && (
+            <div className="callout" data-testid="job-tagging-estimate">
+              <h4>{t('jobs.taggingEst.title')}</h4>
+              <p data-testid="tagging-model">{t('jobs.taggingEst.model', { model: modelName(tagEst.model) })}</p>
+              <p className="hint">{t('jobs.taggingEst.source')}</p>
+              <p data-testid="tagging-to-send">{t('jobs.taggingEst.toSend', { count: tagEst.toSend })}</p>
+              {tagEst.skipped > 0 && <p data-testid="tagging-skipped">{t('jobs.taggingEst.skipped', { count: tagEst.skipped })}</p>}
+              {tagEst.refused.length > 0 && (
+                <p data-testid="tagging-refused">
+                  {t('jobs.taggingEst.refused', { count: tagEst.refused.length })} {[...new Set(tagEst.refused.map((r) => t(`chat.preview.reason_${r.reason}`, { defaultValue: r.reason })))].join('; ')}
+                </p>
+              )}
+              <p>{t('jobs.taggingEst.tokens', { input: formatTokens(tagEst.approxInputTokens), output: formatTokens(tagEst.approxOutputTokens) })}</p>
+              <p data-testid="tagging-cost">{tagEst.estimatedUsd === null ? t('jobs.taggingEst.noPrice') : t('jobs.taggingEst.cost', { usd: formatUsd(tagEst.estimatedUsd) })}</p>
+              <p className="hint">
+                {tagEst.capUsd === null
+                  ? t('jobs.taggingEst.capsNoMonth', { job: formatUsd(tagEst.jobCapUsd), month: formatUsd(tagEst.monthUsd) })
+                  : t('jobs.taggingEst.caps', { job: formatUsd(tagEst.jobCapUsd), cap: formatUsd(tagEst.capUsd), month: formatUsd(tagEst.monthUsd) })}
+              </p>
+              {deep && <p data-testid="tagging-deep-note">{t('jobs.taggingEst.deep')}</p>}
+              {tagEst.overCap && <ErrorNote testId="tagging-over-cap">{t('jobs.taggingEst.overCap')}</ErrorNote>}
+            </div>
+          )}
           {estimate && p && (
             <>
               <p data-testid="job-to-send">{t('jobs.dialog.toSend', { count: estimate.toSend })}</p>
@@ -163,9 +195,9 @@ export function JobDialog({ docIds, onClose }: { docIds: string[]; onClose(): vo
               </p>
               {p.overCap && <ErrorNote testId="job-over-cap">{t('jobs.dialog.overCap')}</ErrorNote>}
               {p.needsConfirmation && !p.overCap && <p className="callout" data-testid="job-needs-confirmation">{t('jobs.dialog.bigJob')}</p>}
-              {estimate.toSend === 0 && <p className="hint" data-testid="job-nothing">{t('jobs.dialog.nothing')}</p>}
             </>
           )}
+          {ready && !tooMany && (tagsOn || others.length > 0) && !tagsGo && !jobGo && <p className="hint" data-testid="job-nothing">{t('jobs.dialog.nothing')}</p>}
           {error ? <ErrorNote testId="job-error-note">{aiErrorText(error, t)}</ErrorNote> : null}
         </section>
         <p className="hint">{t('jobs.dialog.note')}</p>

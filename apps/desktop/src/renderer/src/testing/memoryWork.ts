@@ -5,7 +5,7 @@ type Handler = (payload: any) => unknown;
 const now = () => '2026-11-17T10:00:00.000Z';
 
 /**
- * In-memory main process for the phase 4 wave 2 channels: `jobs:*`, `review:*` and `inbox:*`. `ai` is the `memoryAi`
+ * In-memory main process for the phase 4 wave 2 channels: `jobs:*`, `tagging:*` (estimate, start, deepen, cancel), `review:*` and `inbox:*`. `ai` is the `memoryAi`
  * fake, whose `ai:preview` answers the estimates. Tests read `state.*` for what was asked and set the answers.
  */
 export function memoryWork(ai: { handlers: Record<string, Handler>; state: { config: { aiEnabledFolders: string[] } } }) {
@@ -17,6 +17,14 @@ export function memoryWork(ai: { handlers: Record<string, Handler>; state: { con
     skipped: 0,
     startError: null as AppError | null,
     cancelled: [] as string[],
+    // tagging v2
+    tagging: null as any,
+    taggingEstimates: [] as any[],
+    taggingStarted: [] as any[],
+    taggingDeepened: [] as any[],
+    taggingCancelled: [] as string[],
+    taggingSkipped: 0,
+    taggingOverCap: false,
     // review
     reviewItems: [] as any[],
     decisions: [] as any[],
@@ -43,6 +51,17 @@ export function memoryWork(ai: { handlers: Record<string, Handler>; state: { con
     const job = { ...state.jobs[0], ...patch };
     state.jobs = [job, ...state.jobs.slice(1)];
     emitEvent('jobs:progress', job);
+  };
+
+  const taggingProgress = (patch: Record<string, unknown>) => {
+    state.tagging = { ...state.tagging, ...patch };
+    emitEvent('tagging:progress', state.tagging);
+  };
+  const startTagging = (docIds: string[], deep: boolean) => {
+    const runId = `run-${state.taggingStarted.length + state.taggingDeepened.length}`;
+    state.tagging = { runId, state: 'running', deep, model: deep ? 'claude-opus-5-5' : 'claude-sonnet-5-5', done: 0, failed: 0, total: docIds.length, usd: 0 };
+    emitEvent('tagging:progress', state.tagging);
+    return { runId };
   };
 
   const emitInbox = () => emitEvent('inbox:changed', { count: state.inbox.length });
@@ -108,6 +127,27 @@ export function memoryWork(ai: { handlers: Record<string, Handler>; state: { con
       return { cancelled: true };
     },
     'jobs:list': () => ({ items: structuredClone(state.jobs) }),
+
+    'tagging:estimate': (p) => {
+      state.taggingEstimates.push(p);
+      const preview = ai.handlers['ai:preview']!({ purpose: 'job', model: 'm', docIds: p.docIds }) as any;
+      const skipped = p.deep || p.regenerate ? 0 : Math.min(state.taggingSkipped, preview.allowed.length);
+      const toSend = preview.allowed.length - skipped;
+      return { model: p.deep ? 'claude-opus-5-5' : 'claude-sonnet-5-5', toSend, refused: preview.refused, skipped, approxInputTokens: toSend * 50_000, approxOutputTokens: toSend * 6000, estimatedUsd: toSend * 0.16, jobCapUsd: 2, capUsd: null, monthUsd: 0, overCap: state.taggingOverCap, exact: 0 };
+    },
+    'tagging:start': (p) => {
+      state.taggingStarted.push(p);
+      if (!p.confirmed) throw new AppError('CONFLICT', 'confirm', { reason: 'needs-confirmation' });
+      return startTagging(p.docIds, false);
+    },
+    'tagging:deepen': (p) => {
+      state.taggingDeepened.push(p);
+      return startTagging([p.docId], true);
+    },
+    'tagging:cancel': (p) => {
+      state.taggingCancelled.push(p.runId);
+      return { ok: true };
+    },
 
     'review:list': (p) => {
       const rows = state.reviewItems.filter((i) => i.status === (p.status ?? 'proposed') && (!p.fields || p.fields.includes(i.field)));
@@ -211,5 +251,5 @@ export function memoryWork(ai: { handlers: Record<string, Handler>; state: { con
       return { ok: true };
     },
   };
-  return { state, handlers, makeItem, progress, emitInbox };
+  return { state, handlers, makeItem, progress, taggingProgress, emitInbox };
 }

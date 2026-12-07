@@ -50,6 +50,7 @@ export type StringPart =
   | 'settings'
   | 'settings-wizard'
   | 'shortcuts'
+  | 'tagMeta'
   | 'taxonomy'
   | 'tokenCap'
   | 'vicinity'

@@ -49,11 +49,13 @@ export function ActivityChip({ scan: scanApi }: { scan: ReturnType<typeof useSca
   const { t } = useTranslation();
   const { activityOpen, setActivityOpen } = useAiUi();
   const { status: scan, start, cancel } = scanApi;
-  const { job } = useJobs();
+  const { job, tagging } = useJobs();
   const { job: citations } = useCitationJob();
   useHaikuActivity();
   useVocabPackNotice();
-  const generic = useGenericActivity();
+  const published = useGenericActivity();
+  // A tagging run counts like any other job; its row in the popover is `TaggingIndicator`.
+  const generic = useMemo(() => (tagging ? [...published, { id: `tagging:${tagging.runId}`, group: jobGroup(tagging), text: `${t('jobs.tagging')} ${tagging.done}/${tagging.total}` }] : published), [published, tagging, t]);
   const anchor = useRef<HTMLButtonElement>(null);
   const [unseen, setUnseen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);

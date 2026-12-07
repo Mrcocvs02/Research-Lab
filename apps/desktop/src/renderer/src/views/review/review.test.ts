@@ -16,6 +16,7 @@ import { memoryWork } from '../../testing/memoryWork';
 import { callsTo, memoryBackend, setHandlers } from '../../testing/mockRl';
 import { clearLabels } from '../chat/useLabels';
 import { TaxonomyProvider } from '../library/useTaxonomy';
+import { groupByWeight } from './ReviewItem';
 import { ReviewView } from './ReviewView';
 
 vi.mock('../../lib/rl', async () => (await import('../../testing/mockRl')).rlModule);
@@ -47,6 +48,11 @@ function setup(items: any[], tweak: (w: ReturnType<typeof memoryWork>) => void =
   return work;
 }
 
+/** Opens a `<details>` the way the browser does: `open`, then the toggle event. */
+const openDetails = (el: HTMLElement) => {
+  (el as HTMLDetailsElement).open = true;
+  fireEvent(el, new Event('toggle'));
+};
 const row = (field: string, docId = D1) => screen.getAllByTestId('review-item').find((e) => e.getAttribute('data-field') === field && e.getAttribute('data-doc-id') === docId)!;
 
 beforeEach(async () => {
@@ -122,6 +128,10 @@ describe('review of AI proposals', () => {
     ]);
     await screen.findByTestId('review-item');
     const rows = within(row('newTags')).getAllByTestId('review-newtag');
+    // The fields mount only once "Edit" is open.
+    expect(within(rows[0]!).queryByTestId('review-newtag-label')).toBeNull();
+    openDetails(within(rows[0]!).getByTestId('review-newtag-edit'));
+    await waitFor(() => expect(within(rows[0]!).getByTestId('review-newtag-label')).toBeTruthy());
     fireEvent.change(within(rows[0]!).getByTestId('review-newtag-label'), { target: { value: 'Fresher' } });
     await waitFor(() => expect(within(rows[0]!).getAllByRole('option').length).toBeGreaterThan(1));
     fireEvent.change(within(rows[0]!).getByTestId('review-newtag-parent'), { target: { value: 'tag-a' } });
@@ -130,6 +140,47 @@ describe('review of AI proposals', () => {
     fireEvent.click(within(row('newTags')).getByTestId('review-accept'));
     await waitFor(() => expect(w.state.decisions).toHaveLength(1));
     expect(w.state.decisions[0]).toMatchObject({ field: 'newTags', decision: 'accept', keepNewTags: [{ index: 0, label: 'Fresher', parentId: 'tag-a', aliases: ['fr', 'fresh'] }] });
+  });
+
+  it('groups weighted tags by step with the step names, marks ancestors, and shows aspect, role and excerpt', async () => {
+    const scores = [
+      { id: 'tag-a', weight: 0.78, origin: 'ai', meta: { aspect: 'methodology', role: 'method_used', evidence: { section: 'Methods', quote: 'We use alpha <b>here</b>.' }, model: 'm', at: meta.date } },
+      { id: 'tag-b', weight: 0.2, origin: 'ancestor' },
+    ];
+    const w = setup([item(D1, 'tags', ['tag-a', 'tag-b'], { scores })]);
+    await screen.findByTestId('review-item');
+    const groups = within(row('tags')).getAllByTestId('review-weight-group');
+    expect(groups.map((g) => g.getAttribute('data-weight'))).toEqual(['0.8', '0.2']);
+    expect(within(groups[0]!).getByRole('heading').textContent).toBe('Central · 0.8');
+    expect(within(groups[1]!).getByRole('heading').textContent).toBe('Mention · 0.2');
+    expect(within(groups[1]!).getByTestId('review-tag').textContent).toContain('↑ ancestor');
+    const details = within(row('tags')).getByTestId('review-tag-details');
+    const detailRows = within(details).getAllByTestId('review-tag-detail-row');
+    expect(detailRows[0]!.textContent).toBe('Alpha tag · Method · Method used «We use alpha <b>here</b>.» Methods');
+    expect(details.querySelector('b')).toBeNull();
+    // All kept by default: one click drops a tag, as in the flat list.
+    fireEvent.click(within(groups[1]!).getByTestId('review-tag'));
+    fireEvent.click(within(row('tags')).getByTestId('review-accept'));
+    await waitFor(() => expect(w.state.decisions[0]).toMatchObject({ keepTagIds: ['tag-a'] }));
+  });
+
+  it('shows 40 new tags as compact rows with their weight; None, All and one unchecked accept 39', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ label: `New ${i}`, parentId: null, aliases: [], weight: 0.8, meta: { aspect: 'phenomenon', model: 'm', at: meta.date } }));
+    const w = setup([item(D1, 'newTags', many)]);
+    await screen.findByTestId('review-item');
+    const rows = within(row('newTags')).getAllByTestId('review-newtag');
+    expect(rows).toHaveLength(40);
+    expect(within(rows[0]!).getByTestId('review-newtag-weight').textContent).toBe('0.8 · Central · Phenomenon');
+    expect(screen.queryAllByTestId('review-newtag-parent')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('review-newtag-none'));
+    expect((within(row('newTags')).getByTestId('review-accept') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('review-newtag-all'));
+    fireEvent.click(within(rows[3]!).getByTestId('review-newtag-keep'));
+    fireEvent.click(within(row('newTags')).getByTestId('review-accept'));
+    await waitFor(() => expect(w.state.decisions).toHaveLength(1));
+    const kept = w.state.decisions[0].keepNewTags as Array<{ index: number }>;
+    expect(kept).toHaveLength(39);
+    expect(kept.some((k) => k.index === 3)).toBe(false);
   });
 
   it('accepts or rejects the whole page at once (one change) and reports what could not be decided', async () => {
@@ -228,5 +279,22 @@ describe('review queue while a job runs', () => {
     const settled = loads();
     await new Promise((r) => setTimeout(r, 2300));
     expect(loads()).toBe(settled);
+  });
+});
+
+describe('groupByWeight', () => {
+  it('snaps to the scale, highest first, keeps ancestors in their own weight, and stays flat without scores', () => {
+    expect(groupByWeight(['a', 'b'], undefined)).toBeNull();
+    expect(groupByWeight(['a', 'b'], [])).toBeNull();
+    const g = groupByWeight(['a', 'b', 'c', 'd'], [
+      { id: 'a', weight: 0.35, origin: 'ai' },
+      { id: 'b', weight: 0.95, origin: 'ancestor' },
+      { id: 'c', weight: 0.05, origin: 'ai' },
+    ]);
+    expect(g).toEqual([
+      { weight: 1, tags: [{ id: 'b', ancestor: true }, { id: 'd', ancestor: false }] },
+      { weight: 0.4, tags: [{ id: 'a', ancestor: false }] },
+      { weight: 0.2, tags: [{ id: 'c', ancestor: false }] },
+    ]);
   });
 });

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { documentIdSchema, itemIdSchema, relativePathSchema } from '../../common.js';
 import { AI_LIMITS } from '../../limits.js';
 import { aiMetaSchema, reviewStatusSchema } from '../../model/ai-field.js';
-import { aiNewTagSchema, aiRelationSchema, DOCUMENT_LIMITS } from '../../model/document.js';
+import { aiNewTagSchema, aiRelationSchema, aiTagScoreSchema, DOCUMENT_LIMITS } from '../../model/document.js';
+import { TAG_META_MAX } from '../../model/tag-meta.js';
 import { defineChannels } from '../registry.js';
 import { documentViewSchema } from './documents.js';
 
@@ -27,7 +28,8 @@ const itemBase = {
 
 /** One AI field of one document, as the review queue shows it. `originalValue` is the proposal before an edit. */
 export const reviewItemSchema = z.discriminatedUnion('field', [
-  z.object({ ...itemBase, field: z.literal('tags'), value: z.array(itemIdSchema), originalValue: z.array(itemIdSchema).optional() }),
+  /** `scores`: weight, origin and detail of each proposed tag (`ai.suggestedTagScores`), absent for proposals without weights. */
+  z.object({ ...itemBase, field: z.literal('tags'), value: z.array(itemIdSchema), originalValue: z.array(itemIdSchema).optional(), scores: z.array(aiTagScoreSchema).optional() }),
   z.object({ ...itemBase, field: z.literal('newTags'), value: z.array(aiNewTagSchema), originalValue: z.array(aiNewTagSchema).optional() }),
   z.object({ ...itemBase, field: z.literal('description'), value: z.string(), originalValue: z.string().optional() }),
   z.object({ ...itemBase, field: z.literal('summary'), value: z.string(), originalValue: z.string().optional() }),
@@ -73,13 +75,13 @@ export const reviewChannels = defineChannels('review', {
       keepNewTags: z
         .array(
           z.object({
-            index: z.number().int().nonnegative().max(19),
+            index: z.number().int().nonnegative().max(TAG_META_MAX - 1),
             label: z.string().trim().min(1).max(200).optional(),
             parentId: itemIdSchema.nullable().optional(),
             aliases: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
           }),
         )
-        .max(20)
+        .max(TAG_META_MAX)
         .optional(),
       text: z.string().trim().min(1).max(L.aiText).optional(),
       items: z.array(z.string().trim().min(1).max(L.author)).max(L.aiList).optional(),

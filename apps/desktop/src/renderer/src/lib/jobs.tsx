@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Channels, ResponseOf } from '@rl/core';
+import type { Channels, ResponseOf, TaggingProgress } from '@rl/core';
 import { useApp } from '../state/app-context';
 import { useNotify } from './notify';
 import { rl } from './rl';
@@ -12,8 +12,12 @@ interface JobsValue {
   refresh(): Promise<void>;
   cancel(): Promise<void>;
   dismiss(): void;
+  /** The last tagging v2 run of this session (`tagging:progress`), not touched by `refresh`; null once hidden. */
+  tagging: TaggingProgress | null;
+  cancelTagging(): Promise<void>;
+  dismissTagging(): void;
 }
-const NONE: JobsValue = { job: null, refresh: async () => {}, cancel: async () => {}, dismiss() {} };
+const NONE: JobsValue = { job: null, refresh: async () => {}, cancel: async () => {}, dismiss() {}, tagging: null, cancelTagging: async () => {}, dismissTagging() {} };
 const Ctx = createContext<JobsValue>(NONE);
 export const useJobs = () => useContext(Ctx);
 
@@ -25,6 +29,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const { reportError } = useNotify();
   const [jobs, setJobs] = useState<JobStatus[]>([]);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<TaggingProgress | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -36,9 +41,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setJobs([]);
+    setTagging(null);
     if (!activeLibraryId) return;
     void refresh();
-    return rl.on('jobs:progress', (s) => setJobs((cur) => [s, ...cur.filter((j) => j.jobId !== s.jobId)]));
+    const offs = [rl.on('jobs:progress', (s) => setJobs((cur) => [s, ...cur.filter((j) => j.jobId !== s.jobId)])), rl.on('tagging:progress', setTagging)];
+    return () => offs.forEach((off) => off());
   }, [activeLibraryId, refresh]);
 
   const newest = jobs[0] ?? null;
@@ -52,6 +59,15 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     }
   }, [newest, reportError]);
   const dismiss = useCallback(() => setDismissed(newest?.jobId ?? null), [newest]);
-  const value = useMemo(() => ({ job, refresh, cancel, dismiss }), [job, refresh, cancel, dismiss]);
+  const cancelTagging = useCallback(async () => {
+    if (!tagging) return;
+    try {
+      await rl.invoke('tagging:cancel', { runId: tagging.runId });
+    } catch (e) {
+      reportError(e);
+    }
+  }, [tagging, reportError]);
+  const dismissTagging = useCallback(() => setTagging(null), []);
+  const value = useMemo(() => ({ job, refresh, cancel, dismiss, tagging, cancelTagging, dismissTagging }), [job, refresh, cancel, dismiss, tagging, cancelTagging, dismissTagging]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

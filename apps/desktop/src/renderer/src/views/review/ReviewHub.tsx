@@ -13,7 +13,7 @@ import { Arrivals } from '../inbox/Arrivals';
 import { TaxonomyProvider } from '../library/useTaxonomy';
 import '../inbox/inbox.css';
 
-const ReviewView = lazyView(() => import('./ReviewView').then((m) => ({ default: m.ReviewView })), ['doc-review', 'review']);
+const ReviewView = lazyView(() => import('./ReviewView').then((m) => ({ default: m.ReviewView })), ['doc-review', 'review', 'tagMeta']);
 
 type Tab = 'arrivals' | 'proposals';
 const REASONING: ReasoningLevel[] = ['low', 'medium', 'high'];

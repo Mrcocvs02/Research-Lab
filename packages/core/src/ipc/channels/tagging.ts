@@ -11,6 +11,8 @@ export interface TaggingEstimate {
   /** Papers that would be sent, and those refused (folder not enabled, missing, unknown). */
   toSend: number;
   refused: Array<{ docId: string; reason: string }>;
+  /** Papers that already have a full-text tagging (`tagging`), left out unless `regenerate` (never for `deep`). */
+  skipped: number;
   approxInputTokens: number;
   approxOutputTokens: number;
   /** Null when the model has no price hint. */
@@ -67,9 +69,12 @@ export const taggingEvents = defineEvents('tagging', { progress: taggingProgress
 
 export const taggingChannels = defineChannels('tagging', {
   /** What a run would send and cost (spends and sends nothing); `deep`: the Opus model, one paper only. */
-  estimate: { request: z.object({ docIds, deep: z.boolean().optional() }), response: z.custom<TaggingEstimate>() },
-  /** Starts a run with the default (Sonnet) model after the user's confirmation; AI_BUDGET_EXCEEDED above the job or monthly cap. */
-  start: { request: z.object({ docIds, confirmed: z.boolean() }), response: z.custom<{ runId: string }>() },
+  estimate: { request: z.object({ docIds, deep: z.boolean().optional(), regenerate: z.boolean().optional() }), response: z.custom<TaggingEstimate>() },
+  /**
+   * Starts a run with the default (Sonnet) model after the user's confirmation; AI_BUDGET_EXCEEDED above the job or monthly cap.
+   * Papers already tagged from the full text are skipped unless `regenerate`.
+   */
+  start: { request: z.object({ docIds, confirmed: z.boolean(), regenerate: z.boolean().optional() }), response: z.custom<{ runId: string }>() },
   /** Stops a run after the paper in progress: what is already written stays. */
   cancel: { request: z.object({ runId: z.string().min(1).max(64) }), response: z.object({ ok: z.boolean() }) },
   /** "Deepen with Opus": the same pipeline on ONE paper with the deep model; its proposals replace the pending ones. */

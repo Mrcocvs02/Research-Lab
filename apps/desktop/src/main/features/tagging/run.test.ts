@@ -132,8 +132,36 @@ describe('tagging:start', () => {
     expect(newTags[1]).toMatchObject({ parentId: null, weight: 0.2 });
     expect(newTags[1]!.parentLabel).toBeUndefined();
     expect(r.tagMeta).toBeUndefined();
-    // The estimate of the same paper is now exact (its text is cached).
-    expect(ok(await call('tagging:estimate', { docIds: [hex(1)] })).exact).toBe(1);
+    // The estimate of the same paper, redone, is now exact (its text is cached).
+    expect(ok(await call('tagging:estimate', { docIds: [hex(1)], regenerate: true })).exact).toBe(1);
+  });
+
+  it('skips the papers already tagged from the full text unless regenerating', async () => {
+    const call = harness();
+    ok(await call('tagging:start', { docIds: [hex(1)], confirmed: true }));
+    await whenTaggingIdle();
+    expect(ok(await call('tagging:estimate', { docIds: [hex(1), hex(2), hex(3)] }))).toMatchObject({ toSend: 1, skipped: 1, refused: [{ docId: hex(3) }] });
+    expect(ok(await call('tagging:estimate', { docIds: [hex(1), hex(2)], regenerate: true }))).toMatchObject({ toSend: 2, skipped: 0 });
+    expect(fail(await call('tagging:start', { docIds: [hex(1)], confirmed: true })).details).toMatchObject({ reason: 'nothing-to-send' });
+    ok(await call('tagging:start', { docIds: [hex(1), hex(2)], confirmed: true }));
+    await whenTaggingIdle();
+    expect(progress.at(-1)).toMatchObject({ state: 'done', done: 1, total: 1 });
+    expect(prompts).toHaveLength(2);
+    ok(await call('tagging:start', { docIds: [hex(1), hex(2)], confirmed: true, regenerate: true }));
+    await whenTaggingIdle();
+    expect(progress.at(-1)).toMatchObject({ state: 'done', done: 2, total: 2 });
+  });
+
+  it('the default mock answers the tagging schema: 44 tags, the candidate reused, the rest new, quotes from the text', async () => {
+    script = {};
+    ok(await harness()('tagging:start', { docIds: [hex(1)], confirmed: true }));
+    await whenTaggingIdle();
+    const r = await get(1);
+    expect(r.ai.suggestedTags?.value).toContain('tn');
+    const newTags = r.ai.suggestedNewTags?.value ?? [];
+    expect(newTags.length).toBeGreaterThan(20);
+    expect(newTags.every((t) => t.meta?.evidence?.quote)).toBe(true);
+    expect(new Set(newTags.map((t) => t.weight)).size).toBe(5);
   });
 
   it('refuses an answer out of schema and writes nothing', async () => {

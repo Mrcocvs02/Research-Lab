@@ -489,6 +489,7 @@
   },
   "jobs": {
     "label": "Lavoro di proposte dell’AI",
+    "tagging": "Tag dal testo intero",
     "running": "Proposte AI: {{done}}/{{total}} · {{usd}}",
     "ended_done": "Proposte AI pronte: {{done}}/{{total}} · {{usd}}",
     "ended_cancelled": "Proposte AI interrotte: {{done}}/{{total}} fatti",

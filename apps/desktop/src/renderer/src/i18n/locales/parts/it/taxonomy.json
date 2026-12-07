@@ -323,6 +323,30 @@
       "hide": "Chiudi (continua in sottofondo)",
       "background": "Puoi chiudere questa finestra: l'avanzamento resta nel riquadro Attività. Annullando, quanto già deciso viene tenuto (come una modifica che si può annullare).",
       "capped": "{{count}} domande non sono state inviate perché oltre il tetto di spesa: restano per dopo."
+    },
+    "annot": {
+      "open": "Importa annotazioni…",
+      "title": "Importa annotazioni",
+      "hint": "File di annotazione (JSON) con i tag pesati di ogni paper, abbinati per id arXiv o DOI. Prima un'anteprima: non si scrive nulla finché non premi Importa.",
+      "chooseFolder": "Scegli una cartella…",
+      "chooseFile": "Scegli un file…",
+      "files": "File letti: {{n}}",
+      "matched": "Paper abbinati: {{n}}",
+      "unmatched": "Non abbinati: {{n}}",
+      "noPaper": "nessun paper",
+      "manyPapers": "più paper",
+      "invalid": "File non validi: {{n}}",
+      "newTags": "Tag nuovi: {{n}}",
+      "reused": "Tag riusati: {{n}}",
+      "present": "Tag già presenti: {{n}} (restano come sono, con il loro peso)",
+      "nodes": "Concetti nuovi: {{n}} (senza un tag più ampio vanno in Da sistemare)",
+      "confirm": "Importa",
+      "noneMatched": "Nessun paper abbinato",
+      "report": "Documenti cambiati: {{docs}} · concetti creati: {{nodes}}",
+      "nothing": "Nulla da cambiare: questi file erano già stati importati",
+      "undo": "Annulla l'importazione",
+      "undone": "Importazione annullata",
+      "sort": "Ordina i concetti nuovi"
     }
   }
 }

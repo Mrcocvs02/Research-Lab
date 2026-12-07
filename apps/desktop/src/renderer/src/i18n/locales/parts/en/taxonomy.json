@@ -323,6 +323,30 @@
       "hide": "Close (keeps running)",
       "background": "You can close this window: progress stays in the Activity panel. If you cancel, what is already decided is kept (as an undoable change).",
       "capped": "{{count}} questions were not sent because they are over the spending cap: they stay for later."
+    },
+    "annot": {
+      "open": "Import annotations…",
+      "title": "Import annotations",
+      "hint": "Annotation files (JSON) with the weighted tags of each paper, matched by arXiv id or DOI. A preview comes first: nothing is written until you press Import.",
+      "chooseFolder": "Choose a folder…",
+      "chooseFile": "Choose a file…",
+      "files": "Files read: {{n}}",
+      "matched": "Papers matched: {{n}}",
+      "unmatched": "Not matched: {{n}}",
+      "noPaper": "no paper",
+      "manyPapers": "several papers",
+      "invalid": "Invalid files: {{n}}",
+      "newTags": "New tags: {{n}}",
+      "reused": "Reused tags: {{n}}",
+      "present": "Tags already there: {{n}} (they stay as they are, with their weight)",
+      "nodes": "New concepts: {{n}} (without a broader tag they go to To sort)",
+      "confirm": "Import",
+      "noneMatched": "No paper matched",
+      "report": "Documents changed: {{docs}} · concepts created: {{nodes}}",
+      "nothing": "Nothing to change: these files were already imported",
+      "undo": "Undo the import",
+      "undone": "Import undone",
+      "sort": "Sort the new concepts"
     }
   }
 }

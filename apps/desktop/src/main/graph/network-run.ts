@@ -112,16 +112,22 @@ async function readCache(file: string): Promise<{ key: string; net: Network } | 
   }
 }
 
+/** The network for `p` from memory, else from the cache file; null when neither has it (nothing is computed). */
+async function storedNetwork(s: MainServices, rt: LibraryRuntime, p: PreparedNetwork): Promise<Network | null> {
+  const st = stateOf(rt);
+  if (st.mem?.key === p.key) return st.mem.net;
+  const disk = await readCache(cacheFile(s, rt));
+  if (disk?.key !== p.key) return null;
+  st.mem = disk;
+  return disk.net;
+}
+
 /** The network for `p`: from memory, else from the cache file, else computed in the worker (one computation per library at a time). */
 async function networkOf(s: MainServices, rt: LibraryRuntime, p: PreparedNetwork): Promise<{ net: Network; cached: boolean }> {
   const st = stateOf(rt);
-  if (st.mem?.key === p.key) return { net: st.mem.net, cached: true };
+  const stored = await storedNetwork(s, rt, p);
+  if (stored) return { net: stored, cached: true };
   const file = cacheFile(s, rt);
-  const disk = await readCache(file);
-  if (disk?.key === p.key) {
-    st.mem = disk;
-    return { net: disk.net, cached: true };
-  }
   let run = st.running;
   if (run?.key !== p.key) {
     // The tags changed while an older network was being computed: that one is of no use any more.
@@ -173,9 +179,10 @@ export interface ScopedNetwork {
 
 /**
  * The network restricted to a scope, with the mode the evidence of that scope uses; reason names follow the current labels. With
- * `onlyForTags` nothing is computed (null) when the scope uses the textual similarity.
+ * `onlyForTags` nothing is computed (null) when the scope uses the textual similarity. With `paper` nothing is ever computed: only
+ * the edges touching that paper, from memory or the cache, else an empty result with `pending` (D-588).
  */
-export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags = false): Promise<ScopedNetwork | null> {
+export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags = false, paper?: string): Promise<ScopedNetwork | null> {
   const rt = await s.runtime.require();
   const view = await loadView(rt);
   const p = await preparedOf(view);
@@ -184,19 +191,23 @@ export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags =
   const setting = (await rt.store.readConfig().catch(() => null))?.graph?.paperNetwork ?? 'auto';
   const mode = resolveMode(setting, p.tagged, view.records.map((r) => r.id).filter(inScope));
   if (onlyForTags && mode === 'text') return null;
-  const { net, cached } = await networkOf(s, rt, p);
+  const papers = Object.keys(p.input.papers).length;
+  const stored = paper === undefined ? null : await storedNetwork(s, rt, p);
+  if (paper !== undefined && !stored) return { result: { mode, edges: [], isolated: [], floor: 0, papers, cached: false, pending: true }, tagged: p.tagged };
+  const { net, cached } = stored ? { net: stored, cached: true } : await networkOf(s, rt, p);
+  const touches = (e: Network['edges'][number]): boolean => paper === undefined || e.source === paper || e.target === paper;
   const result: PaperNetworkResult = {
     mode,
-    edges: net.edges.filter((e) => inScope(e.source) && inScope(e.target)).map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) })),
-    isolated: net.isolated.filter(inScope),
+    edges: net.edges.filter((e) => touches(e) && inScope(e.source) && inScope(e.target)).map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) })),
+    isolated: net.isolated.filter((id) => inScope(id) && (paper === undefined || id === paper)),
     floor: net.floor,
-    papers: Object.keys(p.input.papers).length,
+    papers,
     cached,
   };
   return { result, tagged: p.tagged };
 }
 
 /** `graph:network`. */
-export async function runNetwork(s: MainServices, req: { scope?: Scope }): Promise<PaperNetworkResult> {
-  return ((await scopedNetwork(s, req.scope)) as ScopedNetwork).result;
+export async function runNetwork(s: MainServices, req: { scope?: Scope; paper?: string | undefined }): Promise<PaperNetworkResult> {
+  return ((await scopedNetwork(s, req.scope, false, req.paper)) as ScopedNetwork).result;
 }

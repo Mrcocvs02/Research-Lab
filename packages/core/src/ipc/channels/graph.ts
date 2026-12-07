@@ -36,8 +36,8 @@ const areas = z.array(z.any()).optional();
 const ST = { st: z.union([z.literal(1), z.literal(2)]).optional() };
 const familyReason = z.object({ coverage: z.number(), clarity: z.number(), values: z.number() });
 const strictnessSchema = z.enum(['strict', 'normal', 'wide']).default('normal');
-/** `tags`: an edge of the paper network v3 (D-583), `weak` when the network calls it weak (shown only around the selected paper). */
-const evidenceEdgeSchema = z.object({ a: documentIdSchema, b: documentIdSchema, e: z.number(), kinds: z.array(z.enum(['cites', 'linked', 'similar', 'tags'])).min(1).max(4), w: z.number().optional(), weak: z.boolean().optional() });
+/** `tags`: an edge of the paper network v3 (D-583) with its `strength`; `weak` when the network calls it weak (shown only around the paper in focus, D-587). */
+const evidenceEdgeSchema = z.object({ a: documentIdSchema, b: documentIdSchema, e: z.number(), kinds: z.array(z.enum(['cites', 'linked', 'similar', 'tags'])).min(1).max(4), w: z.number().optional(), weak: z.boolean().optional(), strength: z.enum(['strong', 'moderate', 'weak']).optional() });
 const familyScope = z.object({ folder: relativePathSchema.optional(), projectId: z.string().max(100).optional(), tagId: itemIdSchema.optional() }).optional();
 
 /** An edge of the paper network v3 (D-582): `reasons` are the shared concepts that carry it, strongest first. */
@@ -63,6 +63,8 @@ export interface PaperNetworkResult {
   papers: number;
   /** True when it came from the cache (no computation). */
   cached: boolean;
+  /** With `paper`: the network is neither in memory nor in the cache (nothing was computed, D-588). */
+  pending?: boolean;
 }
 
 export const clusterViewSchema = z.object({
@@ -172,10 +174,13 @@ export const graphChannels = defineChannels('graph', {
       blocks: z.array(z.object({ id: z.string().max(200), label: z.string().max(300), count: z.number().int().nonnegative(), x: z.number(), y: z.number(), w: z.number(), h: z.number(), sub: z.array(z.object({ id: z.string().max(200), label: z.string().max(300), y: z.number() })) })).optional(),
     }),
   },
-  /** Evidence edges between papers (citations, links of the user, similarity from the library threshold tau), at most 5 per paper (D-499). Without a model only citations and links. */
+  /**
+   * Evidence edges between papers (citations, links of the user, similarity from the library threshold tau), at most 5 per paper (D-499). Without a model only citations and links.
+   * `skipNetwork` leaves the paper network out (after a cancel, D-589); `networkCancelled` says the network was cancelled and the base edges came back.
+   */
   evidence: {
-    request: z.object({ scope: familyScope, strictness: strictnessSchema }),
-    response: z.object({ tau: z.number(), edges: z.array(evidenceEdgeSchema).max(5 * GRAPH_LIMITS.mapPoints) }),
+    request: z.object({ scope: familyScope, strictness: strictnessSchema, skipNetwork: z.boolean().optional() }),
+    response: z.object({ tau: z.number(), edges: z.array(evidenceEdgeSchema).max(5 * GRAPH_LIMITS.mapPoints), networkCancelled: z.boolean().optional() }),
   },
   /** Shortest chain of evidence between two papers (Dijkstra, similarity from 0.75 tau, at most 6 steps); `steps` empty when there is none. */
   path: {
@@ -185,8 +190,9 @@ export const graphChannels = defineChannels('graph', {
   /**
    * The paper network v3 (D-582, D-583) from the weighted tags, computed in the graph worker over the whole library (progress through
    * `graph:networkProgress`, CANCELLED after `graph:networkCancel`) and cached by a hash of the weighted tags; the edges of the scope.
+   * With `paper` nothing is ever computed: only the edges of that paper from memory or the cache, else `pending` (D-588).
    */
-  network: { request: z.object({ scope: familyScope }), response: z.custom<PaperNetworkResult>() },
+  network: { request: z.object({ scope: familyScope, paper: documentIdSchema.optional() }), response: z.custom<PaperNetworkResult>() },
   /** Stops the network computation in progress (every caller waiting for it gets CANCELLED). */
   networkCancel: { request: z.object({}), response: z.object({ cancelled: z.boolean() }) },
   /** Cross links of the vocabulary tree of a family: pairs of nodes that go together (lift >= 2, at least 2 papers), at most 2 per node. */

@@ -23,15 +23,15 @@ describe('composeEvidence', () => {
     const tagged = new Set(['p1', 'p2', 'p3']);
     const out = composeEvidence(base, net([tagEdge('p1', 'p2', 'strong'), tagEdge('p2', 'p3', 'weak')]), tagged);
     const by = new Map(out.map((e) => [`${e.a}|${e.b}`, e]));
-    expect(by.get('p1|p2')).toMatchObject({ kinds: ['tags'], e: 0.9, weak: false });
+    expect(by.get('p1|p2')).toMatchObject({ kinds: ['tags'], e: 0.9, weak: false, strength: 'strong' });
     expect(by.get('p1|p3')).toEqual({ a: 'p1', b: 'p3', e: 1, kinds: ['cites'] });
     expect(by.get('p2|p4')).toEqual(base[2]);
     expect(by.get('p3|p4')).toEqual(base[3]);
-    expect(by.get('p2|p3')).toMatchObject({ kinds: ['tags'], e: 0.4, weak: true });
+    expect(by.get('p2|p3')).toMatchObject({ kinds: ['tags'], e: 0.4, weak: true, strength: 'weak' });
   });
 
   it('adds the tag weight to an explicit edge', () => {
     const out = composeEvidence(base, net([tagEdge('p3', 'p4', 'moderate')]), new Set(['p3', 'p4']));
-    expect(out.find((e) => e.a === 'p3' && e.b === 'p4')).toMatchObject({ kinds: ['linked', 'tags'], e: 1, weak: false });
+    expect(out.find((e) => e.a === 'p3' && e.b === 'p4')).toMatchObject({ kinds: ['linked', 'tags'], e: 1, weak: false, strength: 'moderate' });
   });
 });

@@ -9,7 +9,7 @@ import { KeyValue } from '../../components/KeyValue';
 import { Menu, type MenuGroups } from '../../components/Menu';
 import { Segmented } from '../../components/Segmented';
 import { useAiUi } from '../../lib/aiUi';
-import { groupTagLabel, visibleGroupTags, SEARCH_LIMITS, type Channels, type DocumentPatch, type ResponseOf, type StudyState } from '@rl/core';
+import { groupTagLabel, snapRelevance, tagMetaOf, tagWeightOf, visibleGroupTags, SEARCH_LIMITS, type Channels, type DocumentPatch, type ResponseOf, type StudyState } from '@rl/core';
 
 type DocumentView = ResponseOf<Channels, 'documents:get'>;
 import { useChangeVersion, useLibraryEvents } from '../../lib/events';
@@ -42,6 +42,7 @@ const DocLinks = lazyView(() => import('./docpanel/DocLinks').then((m) => ({ def
 const LinkFinderDialog = lazyView(() => import('../links/LinkFinderDialog').then((m) => ({ default: m.LinkFinderDialog })), ['links']);
 const GroupsDialog = lazyView(() => import('../groups/GroupsDialog').then((m) => ({ default: m.GroupsDialog })), ['groups']);
 const JobDialog = lazyView(() => import('../ai/JobDialog').then((m) => ({ default: m.JobDialog })), ['jobs']);
+const TagWeight = lazyView(() => import('./tags/TagWeight'), ['doc', 'tagMeta']);
 
 const STUDY: StudyState[] = ['to-read', 'reading', 'read'];
 
@@ -282,7 +283,7 @@ function CardSection({ id, title, hint, action, testId, toggleTestId, forceOpen,
 
 /** The card of one document (4.14): reading view with the actions, state and tags; data, notes, citations, similar and file in sections. */
 export function DocumentCard({ docId, onClose }: { docId: string; onClose(): void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const version = useChangeVersion('documents');
   const { invalidate } = useLibraryEvents();
   const { reportError, fail } = useNotify();
@@ -303,6 +304,16 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
   const [editing, setEditing] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreAnchor = useRef<HTMLSpanElement>(null);
+  // The tag whose weight popover is open (D-591), its button, and the tag whose button gets the focus back after a change.
+  const [weightTag, setWeightTag] = useState<string | null>(null);
+  const weightAnchor = useRef<HTMLButtonElement | null>(null);
+  const refocus = useRef<string | null>(null);
+  const tagList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!refocus.current) return;
+    tagList.current?.querySelector<HTMLElement>(`[data-tag="${CSS.escape(refocus.current)}"] [data-testid="tag-weight"]`)?.focus();
+    refocus.current = null;
+  }, [doc]);
 
   useEffect(() => {
     let alive = true;
@@ -350,6 +361,12 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
   if (!doc) return <p className="hint">{t('common.loading')}</p>;
 
   const title = doc.title?.trim() || baseName(doc.path);
+  // The weight of a tag on the paper (D-577), read through the resolved node: a record may still carry a merged id.
+  const weightOf = (id: string): number => {
+    const rid = resolveId(model, id);
+    return tagWeightOf(doc, rid, model.byId.get(rid)?.mergedFrom ?? []);
+  };
+  const fmtWeight = (w: number) => w.toLocaleString(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const num = (s: string): number | null => (s.trim() === '' ? null : Number.parseInt(s, 10));
   const venueText = doc.ref.venue ?? '';
   const commitVenue = (text: string) => {
@@ -450,14 +467,15 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
         <button type="button" className="link" onClick={() => openTagManager(() => undefined)} data-testid="doc-tags-manage">
           {t('library.manageTagsLink')}
         </button>
-        <div className="tag-list" data-testid="doc-tag-list">
+        <div className="tag-list" data-testid="doc-tag-list" ref={tagList}>
           {doc.tags.length === 0 && <span className="hint">{t('doc.noTags')}</span>}
           {tagRows.map((row) => (
             <div key={row.key} className="card-tags-family" data-testid="doc-tags-family" data-family={row.family ?? ''}>
               {row.family !== null && <span className="card-tags-family__name">{safeText(row.family)}:</span>}
-              {(row.keywords && !showKeywords ? [] : row.ids).map((id) => {
+              {(row.keywords && !showKeywords ? [] : [...row.ids].sort((a, b) => weightOf(b) - weightOf(a))).map((id) => {
                 const node = model.byId.get(resolveId(model, id));
                 const origin = doc.tagOrigin?.[id];
+                const w = weightOf(id);
                 return (
                   <TagChip
                     key={id}
@@ -470,6 +488,11 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
                     onConfirm={origin ? () => void tag([docId], { add: [id] }) : undefined}
                     removeLabel={t('tags.removeFrom', { name: node?.label ?? id })}
                     onRemove={() => void tag([docId], { remove: [id] })}
+                    weight={{ text: fmtWeight(w), label: t('doc.weightChange', { value: fmtWeight(w), step: t(`tagMeta.steps.s${Math.round(snapRelevance(w) * 100)}`) }), full: w === 1 }}
+                    onWeight={(el) => {
+                      weightAnchor.current = el;
+                      setWeightTag(id);
+                    }}
                   />
                 );
               })}
@@ -650,6 +673,19 @@ export function DocumentCard({ docId, onClose }: { docId: string; onClose(): voi
       {jobOpen && (
         <Lazy>
           <JobDialog docIds={[docId]} deep={jobOpen === 'deep'} onClose={() => setJobOpen(false)} />
+        </Lazy>
+      )}
+      {weightTag !== null && (
+        <Lazy>
+          <TagWeight
+            anchor={weightAnchor}
+            docId={docId}
+            tagId={resolveId(model, weightTag)}
+            weight={weightOf(weightTag)}
+            meta={tagMetaOf(doc, resolveId(model, weightTag), model.byId.get(resolveId(model, weightTag))?.mergedFrom ?? [])}
+            onClose={() => setWeightTag(null)}
+            onSaved={() => (refocus.current = weightTag)}
+          />
         </Lazy>
       )}
     </div>

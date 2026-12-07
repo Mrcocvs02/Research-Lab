@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { documentIdSchema, isoDateSchema, itemIdSchema, legacySchema, relativePathSchema, schemaVersionSchema, sha256Schema } from '../common.js';
 import { aiFieldSchema } from './ai-field.js';
+import { TAG_META_MAX, tagDetailSchema, tagMetaSchema, taggingInfoSchema } from './tag-meta.js';
 
 /** Upper bounds of the free-text fields: a hostile or corrupt index must not produce unbounded records. */
 export const DOCUMENT_LIMITS = {
@@ -68,6 +69,14 @@ export const aiNewTagSchema = z.object({
   reason: z.string().max(500).optional(),
   /** The proposal is a concept of the field vocabulary (`<packId>/<conceptId>`, D-519): accepting it links the new node to the concept. */
   pack: z.string().min(3).max(120).optional(),
+  /** Relevance of the tag for the paper, 0.2-1 (tagging v2, D-577); absent = 0.6 (`DEFAULT_NEW_TAG_RELEVANCE`). */
+  weight: z.number().min(0.2).max(1).optional(),
+  /** Aspect, role, evidence... written to `tagMeta` on acceptance (`broader` is resolved from `parentId`/`parentLabel`). */
+  meta: tagDetailSchema.optional(),
+  /** Label of ANOTHER new tag of the same proposal that is the parent, resolved on acceptance (then `parentId` is null). */
+  parentLabel: z.string().trim().min(1).max(200).optional(),
+  /** One line saying what the tag means: the `definition` of the node created on acceptance. */
+  definition: z.string().max(400).optional(),
 });
 export type AiNewTag = z.infer<typeof aiNewTagSchema>;
 
@@ -76,6 +85,10 @@ export const aiTagScoreSchema = z.object({
   weight: z.number().min(0).max(1),
   origin: z.enum(['ai', 'ancestor']).default('ai'),
   reason: z.string().max(500).optional(),
+  /** Aspect, role, evidence... of tagging v2 (D-577), written to `tagMeta` on acceptance; `weight` is the relevance. */
+  meta: tagDetailSchema.optional(),
+  /** The broader tag when it is one of the NEW tags of the same proposal (an existing one is `meta.broader`), resolved on acceptance. */
+  broaderLabel: z.string().trim().min(1).max(200).optional(),
 });
 export type AiTagScore = z.infer<typeof aiTagScoreSchema>;
 
@@ -92,7 +105,7 @@ export const documentAiSchema = z.object({
    */
   suggestedTags: aiFieldSchema(z.array(itemIdSchema).max(L.aiList)).optional(),
   /** Proposed NEW taxonomy nodes, same review rules as `suggestedTags` (an accepted one is created, then tagged). */
-  suggestedNewTags: aiFieldSchema(z.array(aiNewTagSchema).max(20)).optional(),
+  suggestedNewTags: aiFieldSchema(z.array(aiNewTagSchema).max(TAG_META_MAX)).optional(),
   /**
    * Weight and reason of each proposed tag (D-447): `weight` 0-1 is the relevance given by Claude (an ancestor added by the
    * hierarchical closure has the attenuated weight of its best descendant, `origin: 'ancestor'`). Rides along `suggestedTags`:
@@ -188,6 +201,13 @@ export const documentRecordSchema = z.object({
   tags: z.array(itemIdSchema).max(L.tags).default([]),
   /** Where a tag came from when it was not typed by the user (D-494); an absent key = by hand. */
   tagOrigin: z.record(itemIdSchema, z.enum(['ai', 'import'])).optional(),
+  /**
+   * Relevance and detail of the ACCEPTED tags (D-577), same key as `tags`; read only while the paper carries the tag (`tagWeightOf`).
+   * Written on acceptance of a proposal and by the annotation import, never by hand: a tag without an entry weighs 1.0.
+   */
+  tagMeta: z.record(itemIdSchema, tagMetaSchema).refine((r) => Object.keys(r).length <= TAG_META_MAX).optional(),
+  /** The last tagging run of the paper (source text, model, prompt version); the arXiv link is `arxivId` (`arxivLinks`). */
+  tagging: taggingInfoSchema.optional(),
   /** The main value the user fixed by hand in a family of the Map (D-521): key = the family root id (or `topic`), value = a tag of the paper; read only while the paper still carries the tag. */
   mainTags: z.record(itemIdSchema, itemIdSchema).refine((r) => Object.keys(r).length <= 50).optional(),
   /** Research groups (institutions) of the paper, derived from OpenAlex (D-488): they become tags `grp:<name>`, apart from `tags`. */

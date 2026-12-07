@@ -3,11 +3,14 @@ import { tagResolver } from '@rl/ai';
 import {
   AppError,
   RevisionConflictError,
+  DEFAULT_NEW_TAG_RELEVANCE,
   type AiNewTag,
   type DocumentId,
   type DocumentRecord,
   type ReviewField,
   type ReviewItem,
+  type TagDetail,
+  type TagMeta,
   type TaxonomyFile,
 } from '@rl/core';
 import { applyTaxonomyOps, type OrganizerStore } from '@rl/data';
@@ -144,8 +147,13 @@ const queues = new WeakMap<object, Promise<unknown>>();
 
 /** One decision batch at a time per library: two overlapping calls would read the same taxonomy and create duplicate nodes. */
 export function applyDecisions(s: MainServices, rt: LibraryRuntime, decisions: Decision[], summary: string, strict: boolean): Promise<ApplyResult> {
+  return inTaxonomyQueue(rt, () => applyNow(s, rt, decisions, summary, strict));
+}
+
+/** Runs `fn` after every other review or annotation import of the library (both create taxonomy nodes). */
+export function inTaxonomyQueue<T>(rt: LibraryRuntime, fn: () => Promise<T>): Promise<T> {
   const prev = queues.get(rt.store) ?? Promise.resolve();
-  const run = prev.then(() => applyNow(s, rt, decisions, summary, strict));
+  const run = prev.then(fn);
   queues.set(rt.store, run.catch(() => undefined));
   return run;
 }
@@ -200,17 +208,26 @@ async function applyNow(s: MainServices, rt: LibraryRuntime, decisions: Decision
   const idByLabel = new Map<string, string>(existing);
   const created = new Set<string>();
   if (toCreate.size > 0) {
-    const entries = [...toCreate.entries()];
+    // Parents first: a new tag may hang under another new tag of the same proposal (`parentLabel`, tagging v2).
+    const entries = orderByParentLabel([...toCreate.entries()]);
     await cs.updateTaxonomy((cur) => {
-      const ops = entries.map(([, t]) => ({ op: 'create' as const, label: t.label, ...(t.parentId ? { parents: [t.parentId] } : {}), ...(t.aliases.length ? { aliases: t.aliases } : {}) }));
-      const r = applyTaxonomyOps(cur, ops, new Map(), now);
-      for (const c of r.created) {
-        const node = r.taxonomy.nodes.find((n) => n.id === c.id);
-        if (node) node.origin = 'ai';
-        idByLabel.set(entries[c.index]![0], c.id);
+      let next = cur;
+      for (const [key, t] of entries) {
+        const parent = t.parentId ?? (t.parentLabel ? idByLabel.get(norm(t.parentLabel)) : undefined);
+        const op = { op: 'create' as const, label: t.label, ...(parent ? { parents: [parent] } : {}), ...(t.aliases.length ? { aliases: t.aliases } : {}) };
+        const r = applyTaxonomyOps(next, [op], new Map(), now);
+        next = r.taxonomy;
+        const c = r.created[0];
+        if (!c) continue;
+        const node = next.nodes.find((n) => n.id === c.id);
+        if (node) {
+          node.origin = 'ai';
+          if (t.definition && node.definition === undefined) node.definition = t.definition;
+        }
+        idByLabel.set(key, c.id);
         created.add(c.id);
       }
-      return r.taxonomy;
+      return next;
     });
   }
   if (packNew.size > 0 && pk?.ctx) await pk.m.createFromField(s.log, rt.store.dataDir, cs, pk.ctx, [...packNew.entries()], idByLabel, created, now);
@@ -234,20 +251,27 @@ async function applyNow(s: MainServices, rt: LibraryRuntime, decisions: Decision
     const nodeIds = p.newNodes.map((t) => idByLabel.get(norm(t.label))).filter((x): x is string => x !== undefined);
     const tagIds = [...p.addTagIds, ...nodeIds];
     try {
+      let side: { before: Record<string, unknown>; after: Record<string, unknown> } | null = null;
       const recd = await cs.documents.update(p.rec.id, (cur) => {
         if (!cur) throw new AppError('NOT_FOUND', 'Unknown document');
         const f = fieldOf(cur, p.key);
         if (!f || f.review.status !== 'proposed') throw new AppError('CONFLICT', 'This field is not waiting for a review', { conflict: 'not-proposed', reason: 'not-proposed' });
         const tags = [...cur.tags];
         const tagOrigin = { ...cur.tagOrigin };
+        const added: string[] = [];
         for (const t of tagIds) {
           if (tags.includes(t)) continue;
           tags.push(t);
+          added.push(t);
           tagOrigin[t] = 'ai'; // provenance (D-494): an accepted AI proposal; a tag already there keeps its own
         }
-        return { ...cur, tags, ...(Object.keys(tagOrigin).length > 0 ? { tagOrigin } : {}), ai: { ...cur.ai, [p.key]: p.next }, updatedAt: now } as DocumentRecord;
+        const tagMeta = metaOnAccept(cur, p, added, tags, (label) => idByLabel.get(norm(label)));
+        // The provenance and weights are logged apart (the store logs the tags), so that undo restores them too.
+        if (added.length > 0 || tagMeta) side = { before: { tagOrigin: cur.tagOrigin ?? null, tagMeta: cur.tagMeta ?? null }, after: { tagOrigin, tagMeta: tagMeta ?? cur.tagMeta ?? null } };
+        return { ...cur, tags, ...(Object.keys(tagOrigin).length > 0 ? { tagOrigin } : {}), ...(tagMeta ? { tagMeta } : {}), ai: { ...cur.ai, [p.key]: p.next }, updatedAt: now } as DocumentRecord;
       });
       for (const n of nodeIds) usedNodes.add(n);
+      if (side) await cs.appendLog({ type: 'change', at: now, deviceId, actor: 'user', target: { kind: 'document', id: p.rec.id }, action: 'tags.update', ...(side as { before: Record<string, unknown>; after: Record<string, unknown> }) });
       await cs.appendLog({
         type: 'change',
         at: now,
@@ -279,6 +303,66 @@ async function applyNow(s: MainServices, rt: LibraryRuntime, decisions: Decision
   if (created.size > 0) s.emit('library:changed', { kind: 'taxonomy' });
   if (ids.length > 0) s.emit('library:changed', { kind: 'documents', ids: ids.slice(0, 500) });
   return result;
+}
+
+/** New tags in an order where a tag whose `parentLabel` is another new tag comes after it. */
+function orderByParentLabel(entries: Array<[string, AiNewTag]>): Array<[string, AiNewTag]> {
+  const keys = new Set(entries.map(([k]) => k));
+  const out: Array<[string, AiNewTag]> = [];
+  const done = new Set<string>();
+  const visit = (e: [string, AiNewTag], depth: number) => {
+    if (done.has(e[0])) return;
+    done.add(e[0]);
+    const pl = e[1].parentLabel ? norm(e[1].parentLabel) : null;
+    const parent = pl !== null && keys.has(pl) && depth < 50 ? entries.find(([k]) => k === pl) : undefined;
+    if (parent) visit(parent, depth + 1);
+    out.push(e);
+  };
+  for (const e of entries) visit(e, 0);
+  return out;
+}
+
+/**
+ * The `tagMeta` of a document after an acceptance (D-577): for each tag this acceptance ADDED, the relevance and detail of its
+ * proposal (score of an existing tag, or the new tag itself), with `broader` resolved to an id (nodes created now included) and kept
+ * only when it is another tag of the paper. A `broaderLabel` left open by an earlier acceptance is resolved when its tag now exists.
+ * Tags already on the paper are never touched. Undefined when nothing changes.
+ */
+function metaOnAccept(cur: DocumentRecord, p: Plan, added: readonly string[], tags: readonly string[], idOf: (label: string) => string | undefined): Record<string, TagMeta> | undefined {
+  const meta: Record<string, TagMeta> = { ...cur.tagMeta };
+  let changed = false;
+  const fits = (id: string, broader: string | undefined) => (broader !== undefined && broader !== id && tags.includes(broader) ? broader : undefined);
+  const put = (id: string, relevance: number, d: TagDetail, broader: string | undefined) => {
+    const { broader: _b, ...rest } = d;
+    const b = fits(id, broader);
+    meta[id] = { ...rest, relevance: Math.min(1, Math.max(0.2, relevance)), ...(b ? { broader: b } : {}) };
+    changed = true;
+  };
+  const scores = cur.ai.suggestedTagScores?.value ?? [];
+  if (p.field === 'tags') {
+    for (const id of added) {
+      const sc = scores.find((x) => x.id === id && x.meta !== undefined);
+      if (sc?.meta) put(id, sc.weight, sc.meta, sc.meta.broader ?? (sc.broaderLabel ? idOf(sc.broaderLabel) : undefined));
+    }
+  }
+  if (p.field === 'newTags') {
+    for (const t of p.newNodes) {
+      const id = idOf(t.label);
+      if (id === undefined || !added.includes(id) || !t.meta) continue;
+      put(id, t.weight ?? DEFAULT_NEW_TAG_RELEVANCE, t.meta, t.parentId ?? (t.parentLabel ? idOf(t.parentLabel) : undefined));
+    }
+    // Existing tags accepted before, whose broader tag is one of the new tags created now.
+    for (const sc of scores) {
+      const m = meta[sc.id];
+      if (!sc.broaderLabel || !m || m.broader !== undefined || sc.meta?.at !== m.at) continue;
+      const b = fits(sc.id, idOf(sc.broaderLabel));
+      if (b) {
+        meta[sc.id] = { ...m, broader: b };
+        changed = true;
+      }
+    }
+  }
+  return changed ? meta : undefined;
 }
 
 /* ---------------------------------------- queue and statistics ---------------------------------------- */

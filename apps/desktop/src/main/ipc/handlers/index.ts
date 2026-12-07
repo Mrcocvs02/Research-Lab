@@ -7,6 +7,7 @@ import { appHandlers, dialogHandlers, importHandlers, libraryHandlers, secretsHa
 import { documentsHandlers } from './documents-handlers.js';
 import { tagReviewHandlers } from './tag-review-handlers.js';
 import { vocabPackHandlers } from './vocab-pack-handlers.js';
+import { taggingHandlers } from './tagging-handlers.js';
 import { historyHandlers, organizeDocumentsHandlers, projectsHandlers, taxonomyHandlers } from './organize-handlers.js';
 import { indexHandlers, scanHandlers } from './scan-handlers.js';
 import { searchHandlers } from './search-handlers.js';
@@ -92,5 +93,6 @@ export function buildHandlers(s: MainServices): HandlerMap<Channels> {
     ...mapEditHandlers(s),
     ...mapViewsHandlers(s),
     ...vocabPackHandlers(s),
+    ...taggingHandlers(s),
   };
 }

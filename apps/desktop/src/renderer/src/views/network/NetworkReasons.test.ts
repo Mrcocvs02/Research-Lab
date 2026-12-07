@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperNetworkEdge, PaperNetworkResult } from '@rl/core';
 import i18n, { loadStrings } from '../../i18n';
@@ -34,7 +35,7 @@ afterEach(cleanup);
 describe('NetworkReasons (D-588)', () => {
   it('groups the neighbours by strength, best score first, with both relevances, the anchor and the whole library', async () => {
     answer = result({ edges: [edge('p', 'w1', 'weak', 0.1), edge('s1', 'p', 'strong', 0.3, [reason('Spin chains', [0.6, 1])]), edge('p', 's2', 'strong', 0.5), edge('p', 'm1', 'moderate', 0.2)] });
-    render(<NetworkReasons docId="p" onOpen={() => {}} />);
+    render(createElement(NetworkReasons, { docId: 'p', onOpen: () => {} }));
     expect(await screen.findByTestId('net-reasons')).toBeTruthy();
     expect(asked).toEqual([{ paper: 'p' }]);
     expect(screen.getByTestId('net-reasons-scope').textContent).toBe('In the network of the whole library');
@@ -51,18 +52,18 @@ describe('NetworkReasons (D-588)', () => {
 
   it('says when the network is not ready, or when the paper has no link', async () => {
     answer = result({ pending: true });
-    render(<NetworkReasons docId="p" onOpen={() => {}} />);
+    render(createElement(NetworkReasons, { docId: 'p', onOpen: () => {} }));
     expect(await screen.findByTestId('net-reasons-pending')).toBeTruthy();
     cleanup();
     answer = result({});
-    render(<NetworkReasons docId="p" onOpen={() => {}} />);
+    render(createElement(NetworkReasons, { docId: 'p', onOpen: () => {} }));
     expect(await screen.findByTestId('net-reasons-none')).toBeTruthy();
     expect(screen.getByTestId('net-reasons-scope')).toBeTruthy();
   });
 
   it('is hidden when the library uses the textual similarity', async () => {
     answer = result({ mode: 'text', edges: [edge('p', 'x', 'strong', 0.5)] });
-    render(<NetworkReasons docId="p" onOpen={() => {}} />);
+    render(createElement(NetworkReasons, { docId: 'p', onOpen: () => {} }));
     await vi.waitFor(() => expect(asked).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByTestId('net-reasons')).toBeNull();

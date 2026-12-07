@@ -126,3 +126,6 @@ Sintesi per fasi e onde; i dettagli stanno in git, `DECISIONS.md` e `STATUS.md`.
 - Spec `phase0-real-import` aggiornato al wizard senza passo «profilo»; spec `pdf-annot` (migrazione) reso indipendente dai tempi della scrittura al consenso.
 - Test su `main` prima della 1.4.0: unitari 3257/3257 (25 saltati); pesanti unitari 76/76; e2e pesanti 2/2; e2e completi 100 verdi, 10 saltati, 2 corretti e poi verdi (`pdf-annot` migrazione dipendeva dai tempi della scrittura al consenso, spec reso indipendente; `packaged-app` richiedeva la build nuova); `packaged-app` verde sulla build 1.4.0 (build di prova e controllo di rilascio).
 - Versione **1.4.0** impostata (commit `ed375eb`); installer costruito; tag `v1.4.0` pubblicato.
+
+## 2026-12-07
+- **Onda 16, TAGGING-V2 onda A** (D-577..D-586): tre agenti Opus in worktree. T1 tag con peso, tagging v2 dall'HTML di arXiv e importatore; T2 rete v3 con parità sulla fixture di rb-algo e ricerca pesata; T3 integrazione nel worker del grafo. Budget: entry del main 1150 → 1160, lazy 700 → 770 KiB. Unita su `main` in locale, non pubblicata; e2e rimandati per memoria bassa.

@@ -3,6 +3,12 @@
 Questo file serve a riprendere il lavoro su Research Lab da una chat nuova di Claude Code, che non conosce la sessione precedente.
 
 
+## Ripresa (2026-12-07) — leggere per primo
+
+- **TAGGING-V2 onda A unita su `main` in locale** (D-577..D-586, `docs/design/TAGGING-V2.md`), non pubblicata: il push va chiesto all'utente. Rami `tv2-design`, `tv2-t1`, `tv2-t2`, `tv2-t3` uniti; i loro worktree in `C:\dev\rl-wt` si possono rimuovere (mai la junction `node_modules`).
+- Riferimento algoritmico (sola lettura): rb-algo `bibliography_app/network_ppr.py`, `fixtures/network_v3_parity.json` (49 archi, pavimento 0,05667, dai 22 paper con tag Opus), `reports/v2/REPORT.md` §5e.
+- **Prossimi passi:** onda B (interfaccia: coppia Opus per il design, al massimo 2 round, poi implementazione) sui punti aperti elencati in `docs/STATUS.md`; onda C (test visivo avversario, suite completa con gli e2e rimandati, docs, versione 1.5.0).
+
 ## Ripresa (2026-11-21) — leggere per primo
 
 - **Versione 1.4.0 rilasciata** (commit `ed375eb`, tag `v1.4.0`, installer `apps/desktop/release/ResearchLab-Setup-1.4.0.exe`): onda 15b (D-563..D-574: macro-aree fisse ed estendibili, vocabolario automatico con un annullamento, una macro-area principale per articolo) più D-575 (macro-area del campo con un solo lavoro ha il suo blocco) e D-576 (stima AI con il prompt dell'Agent SDK). Tutti gli obiettivi di §20 raggiunti sulla copia della libreria reale: 61–64 sicuri, 0 fusioni errate, copertura Topic 100 % dopo il tagging AI, una macro-area principale per ogni articolo.

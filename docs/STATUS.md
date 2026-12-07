@@ -4,6 +4,12 @@
 
 - **Fase:** 8 completa, tag `phase-8` creato. Tag pubblicati: `phase-0`..`phase-3`, `phase-6`, `phase-7`, `phase-8`; `phase-4` e `phase-5` senza tag. Versioni 1.0, 1.1.0 (tag `v1.1.0`) e 1.2.0 (tag `v1.2.0`) rilasciate; 1.3.0 (tag `v1.3.0`) rilasciata; versione **1.4.0** impostata (commit `ed375eb`), tag `v1.4.0` pubblicato.
 - **Onda:** onda 15 (2026-11-20/21, D-516..D-562, design §20 di `docs/design/ARCHITETTURA-UI.md`) fatta e unita su `main`; onda 15b (2026-11-21, D-563..D-576) unita su `main` e rilasciata con la 1.4.0. Onda 14 (D-492..D-510) e lavoro dopo la 1.1.0 (D-511..D-514) sotto. Nessun lavoro di ondata in corso.
+- **Onda 16, TAGGING-V2 onda A** (2026-12-07, D-577..D-586, design `docs/design/TAGGING-V2.md`): unita su `main` in locale, **non pubblicata** (push da confermare con l'utente). Onde B (interfaccia, coppia Opus) e C (test visivo avversario, suite completa, docs, 1.5.0) da fare.
+  - T1: tag con peso (`tagMeta`, `tagWeightOf`), tagging v2 dall'HTML di arXiv (Sonnet, Opus su richiesta, Haiku rifiutato), importatore dei file di annotazione.
+  - T2: rete di paper v3 (PageRank personalizzato, parità con rb-algo 49/49 archi) e ricerca pesata `bm25 × (1 + 0,5·T)`, indice a schema 5.
+  - T3: rete nel worker del grafo con cache e annullamento, `graph:network`, pesi nell'indice, impostazione `graph.paperNetwork`; finestra dei lavori AI su Sonnet per i tag.
+  - Test: solo unitari dei file toccati e `graph-perf` (2000 paper, 57 ms di ritardo massimo del main, 8 ms dalla cache). E2e NON eseguiti (RAM libera < 3 GB): `tag-network.spec.ts` nuovo e `ai-review.spec.ts` da provare nell'onda C.
+  - Aperti per l'onda B: la Mappa riceve anche gli archi weak (serve vista d'insieme strong + moderate e weak attorno al selezionato); barra di progresso e Annulla della rete; controllo per `graph.paperNetwork`; peso del tag a mano; filtro di peso minimo; anteprima dell'importatore; limite di 20 nella scelta parziale dei tag nuovi.
 - **HEAD:** vedi `git log`. Ultimo commit di codice: `ed375eb` (Set version 1.4.0). Ultima versione rilasciata: 1.4.0 (tag `v1.4.0`); installer `apps/desktop/release/ResearchLab-Setup-1.4.0.exe` (125 MB, non provato con installazione).
 
 - **Fatto** (onda 14):

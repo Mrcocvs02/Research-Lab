@@ -252,6 +252,7 @@ button.toggle.on {
   color: var(--text-muted);
 }
 .tag-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -946,6 +947,19 @@ button.page-chip {
 .doc.active .doc-actions {
   display: inline-flex;
 }
+/* In the list the actions cover the side of the row (state, weight) instead of pushing the title away. */
+.doc-row .doc-actions {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  padding-left: 12px;
+  transform: translateY(-50%);
+  background: var(--surface-2);
+}
+.doc-row.is-selected .doc-actions,
+.doc-row.active .doc-actions {
+  background: var(--accent-soft);
+}
 .study {
   display: inline-flex;
   align-items: center;
@@ -1286,12 +1300,17 @@ button.page-chip {
 .tag-origin[role='button'] {
   cursor: pointer;
 }
+/* The weight right after the name, set off by a thin rule (never read together with the provenance mark). */
 .tag-weight {
-  padding: 0 2px;
+  flex: none;
+  padding: 0 0 0 5px;
   border: 0;
+  border-inline-start: 1px solid var(--border-strong);
   background: none;
-  font-size: 0.75em;
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 14px;
   color: var(--text);
   cursor: pointer;
 }
@@ -1308,8 +1327,13 @@ button.page-chip {
   outline: 2px solid var(--accent);
 }
 .search-hit-weight {
-  font-size: 0.8em;
-  color: var(--text-muted);
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text);
   white-space: nowrap;
 }
 .tag-similar {

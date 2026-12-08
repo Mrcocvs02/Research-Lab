@@ -153,6 +153,13 @@ export function JobDialog({ docIds, onClose, deep = false }: { docIds: string[];
           {tagEst && (
             <div className="callout" data-testid="job-tagging-estimate">
               <h4>{t('jobs.taggingEst.title')}</h4>
+              <p data-testid="tagging-cost">{tagEst.estimatedUsd === null ? t('jobs.taggingEst.noPrice') : t('jobs.taggingEst.cost', { usd: formatUsd(tagEst.estimatedUsd) })}</p>
+              <p className="hint">
+                {tagEst.capUsd === null
+                  ? t('jobs.taggingEst.capsNoMonth', { job: formatUsd(tagEst.jobCapUsd), month: formatUsd(tagEst.monthUsd) })
+                  : t('jobs.taggingEst.caps', { job: formatUsd(tagEst.jobCapUsd), cap: formatUsd(tagEst.capUsd), month: formatUsd(tagEst.monthUsd) })}
+              </p>
+              {tagEst.overCap && <ErrorNote testId="tagging-over-cap">{t('jobs.taggingEst.overCap')}</ErrorNote>}
               <p data-testid="tagging-model">{t('jobs.taggingEst.model', { model: modelName(tagEst.model) })}</p>
               <p className="hint">{t('jobs.taggingEst.source')}</p>
               <p data-testid="tagging-to-send">{t('jobs.taggingEst.toSend', { count: tagEst.toSend })}</p>
@@ -163,18 +170,15 @@ export function JobDialog({ docIds, onClose, deep = false }: { docIds: string[];
                 </p>
               )}
               <p>{t('jobs.taggingEst.tokens', { input: formatTokens(tagEst.approxInputTokens), output: formatTokens(tagEst.approxOutputTokens) })}</p>
-              <p data-testid="tagging-cost">{tagEst.estimatedUsd === null ? t('jobs.taggingEst.noPrice') : t('jobs.taggingEst.cost', { usd: formatUsd(tagEst.estimatedUsd) })}</p>
-              <p className="hint">
-                {tagEst.capUsd === null
-                  ? t('jobs.taggingEst.capsNoMonth', { job: formatUsd(tagEst.jobCapUsd), month: formatUsd(tagEst.monthUsd) })
-                  : t('jobs.taggingEst.caps', { job: formatUsd(tagEst.jobCapUsd), cap: formatUsd(tagEst.capUsd), month: formatUsd(tagEst.monthUsd) })}
-              </p>
               {deep && <p data-testid="tagging-deep-note">{t('jobs.taggingEst.deep')}</p>}
-              {tagEst.overCap && <ErrorNote testId="tagging-over-cap">{t('jobs.taggingEst.overCap')}</ErrorNote>}
             </div>
           )}
           {estimate && p && (
             <>
+              <p data-testid="job-size">
+                {t('chat.preview.tokens', { tokens: formatTokens(p.approxInputTokens) })} ·{' '}
+                {p.estimatedUsd === null ? t('chat.preview.noPrice') : t('chat.preview.cost', { usd: formatUsd(p.estimatedUsd) })}
+              </p>
               <p data-testid="job-to-send">{t('jobs.dialog.toSend', { count: estimate.toSend })}</p>
               <p data-testid="job-allowed">{t('jobs.dialog.allowed', { count: p.allowed.length })}</p>
               {estimate.skipped > 0 && <p data-testid="job-skipped">{t('jobs.dialog.skipped', { count: estimate.skipped })}</p>}
@@ -189,10 +193,6 @@ export function JobDialog({ docIds, onClose, deep = false }: { docIds: string[];
                   {t('chat.preview.folders')} {p.folders.map((f) => safeText(f || '/')).join(', ')}
                 </p>
               )}
-              <p data-testid="job-size">
-                {t('chat.preview.tokens', { tokens: formatTokens(p.approxInputTokens) })} ·{' '}
-                {p.estimatedUsd === null ? t('chat.preview.noPrice') : t('chat.preview.cost', { usd: formatUsd(p.estimatedUsd) })}
-              </p>
               {p.overCap && <ErrorNote testId="job-over-cap">{t('jobs.dialog.overCap')}</ErrorNote>}
               {p.needsConfirmation && !p.overCap && <p className="callout" data-testid="job-needs-confirmation">{t('jobs.dialog.bigJob')}</p>}
             </>
@@ -200,7 +200,7 @@ export function JobDialog({ docIds, onClose, deep = false }: { docIds: string[];
           {ready && !tooMany && (tagsOn || others.length > 0) && !tagsGo && !jobGo && <p className="hint" data-testid="job-nothing">{t('jobs.dialog.nothing')}</p>}
           {error ? <ErrorNote testId="job-error-note">{aiErrorText(error, t)}</ErrorNote> : null}
         </section>
-        <p className="hint">{t('jobs.dialog.note')}</p>
+        <p className="hint">{t(others.length === 0 ? 'jobs.dialog.noteTags' : tagsOn ? 'jobs.dialog.noteMixed' : 'jobs.dialog.note')}</p>
       </div>
       <div className="actions dlg-foot">
         <button type="button" onClick={onClose} data-testid="job-cancel-dialog">

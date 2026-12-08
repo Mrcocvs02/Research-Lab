@@ -28,8 +28,8 @@
       "citeKeyAuthorYear": "Autore e anno (rossi2020)",
       "citeKeyAuthorYearTitle": "Autore, anno e una parola del titolo (rossi2020attenzione)",
       "paperNetwork": "Rete dei paper",
-      "paperNetworkHelp": "Cosa collega i paper nella Mappa. La rete per concetti si calcola una volta sola e poi resta in cache: un nuovo calcolo serve solo quando cambiano i tag o i loro pesi.",
-      "paperNetworkAuto": "Automatica (consigliata): per concetti quando il 70 % dei paper ha almeno 3 tag",
+      "paperNetworkHelp": "Cosa collega i paper nella Mappa. Automatica usa i concetti quando il 70 % dei paper ha almeno 3 tag, altrimenti il testo. La rete per concetti si calcola una volta sola e poi resta in cache: un nuovo calcolo serve solo quando cambiano i tag o i loro pesi.",
+      "paperNetworkAuto": "Automatica (consigliata)",
       "paperNetworkTags": "Per concetti (tag)",
       "paperNetworkText": "Solo testo"
     },

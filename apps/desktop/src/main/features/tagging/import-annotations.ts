@@ -7,6 +7,9 @@ import { applyTaxonomyOps, type OrganizerStore } from '@rl/data';
 import type { LibraryRuntime } from '../../library/library-runtime.js';
 import type { MainServices } from '../../ipc/handlers/services.js';
 import { inTaxonomyQueue } from '../../ai/review.js';
+import { familyRoot } from '../vocab-pack/materialize.js';
+import { loadPack } from '../vocab-pack/packs.js';
+import { activeState } from '../vocab-pack/state.js';
 
 /**
  * Import of annotation files (D-581): each file names its paper by arXiv id or DOI (never by file name); its tags join existing
@@ -36,12 +39,16 @@ export async function loadAnnotationFiles(paths: readonly string[]): Promise<{ f
   for (const f of names.slice(0, ANNOTATION_MAX_FILES)) {
     const file = path.basename(f);
     try {
-      if ((await stat(f)).size > ANNOTATION_FILE_MAX_BYTES) throw new Error('file too large');
+      // The reason is a code the window words (`json`, `schema`, `size`, `read`): never the raw message of a parser.
+      if ((await stat(f)).size > ANNOTATION_FILE_MAX_BYTES) {
+        invalid.push({ file, reason: 'size' });
+        continue;
+      }
       const r = parseAnnotationFile(JSON.parse(await readFile(f, 'utf8')));
       if (r.ok) files.push({ file, data: r.file });
-      else invalid.push({ file, reason: r.reason });
+      else invalid.push({ file, reason: 'schema' });
     } catch (e) {
-      invalid.push({ file, reason: (e instanceof Error ? e.message : 'unreadable').slice(0, 200) });
+      invalid.push({ file, reason: e instanceof SyntaxError ? 'json' : 'read' });
     }
   }
   return { files, invalid };
@@ -53,8 +60,10 @@ interface NewNode {
   label: string;
   aliases: string[];
   definition?: string;
-  /** Placeholder or real id of the parent (the node of the `broader` tag), or null: the root. */
+  /** Placeholder or real id of the parent (the node of the `broader` tag, or of the pack ancestor), or null: the root. */
   parent: string | null;
+  /** `<packId>/<conceptId>`: the concept of the field vocabulary in use the node stands for. */
+  pack?: string;
 }
 interface DocPlan {
   rec: DocumentRecord;
@@ -68,8 +77,19 @@ export interface ImportPlan {
   nodes: NewNode[];
 }
 
-/** The plan of an import against the records and the taxonomy. Pure. */
-export function planImport(files: readonly Loaded[], invalid: AnnotationImportCounts['invalid'], records: readonly DocumentRecord[], tax: TaxonomyFile): ImportPlan {
+/** The field vocabulary in use, as the import needs it: its concepts and the root of the library each family hangs under. */
+export interface ImportPack {
+  packId: string;
+  concepts: ReadonlyArray<{ id: string; family: string; label: string; labelIt?: string | undefined; aliases: readonly string[]; parent?: string | undefined }>;
+  rootOf(family: string): string | null;
+}
+
+/**
+ * The plan of an import against the records and the taxonomy. Pure. With a pack in use, an imported tag named like one of its concepts
+ * (label, Italian label or alias, by the same reuse-first rule) joins the tag of that concept, or becomes that tag, linked to the concept,
+ * under the tag of its nearest ancestor concept (else the family root): never a stray root next to the macro-area it belongs to.
+ */
+export function planImport(files: readonly Loaded[], invalid: AnnotationImportCounts['invalid'], records: readonly DocumentRecord[], tax: TaxonomyFile, pack?: ImportPack): ImportPlan {
   const counts: AnnotationImportCounts = { files: files.length + invalid.length, invalid: [...invalid], matched: 0, unmatched: [], newTags: 0, reusedTags: 0, alreadyPresent: 0, nodesToCreate: 0 };
   const byArxiv = new Map<string, DocumentRecord[]>();
   const byDoi = new Map<string, DocumentRecord[]>();
@@ -83,6 +103,21 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
   }
   const index = indexNodes(tax.nodes);
   const nodes: NewNode[] = [];
+  // Concept -> its tag (real, or the placeholder of a node this import makes). The names of the taxonomy come first in the index.
+  const packed = new Map<string, string>();
+  const concept = new Map(pack?.concepts.map((c) => [c.id, c]));
+  if (pack) {
+    for (const n of tax.nodes) if (n.status !== 'deprecated' && n.pack?.startsWith(`${pack.packId}/`) && !packed.has(n.pack.slice(pack.packId.length + 1))) packed.set(n.pack.slice(pack.packId.length + 1), n.id);
+    for (const c of pack.concepts) {
+      const id = packed.get(c.id) ?? `pack:${c.id}`;
+      addToIndex(index, { id, label: c.label, aliases: c.aliases });
+      if (c.labelIt) addToIndex(index, { id, label: c.labelIt, aliases: [] });
+    }
+  }
+  const packParent = (id: string): string | null => {
+    for (let p = concept.get(id)?.parent, i = 0; p !== undefined && i < 8; p = concept.get(p)?.parent, i++) if (packed.has(p)) return packed.get(p)!;
+    return pack!.rootOf(concept.get(id)!.family);
+  };
   const docs = new Map<string, DocPlan>();
   for (const { file, data } of files) {
     const hits = new Map<string, DocumentRecord>();
@@ -99,8 +134,15 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
     const created = new Set<string>();
     const ids = tags.map((t) => {
       const id = matchTag(t, index);
-      if (id !== null) return id;
+      const cid = id?.startsWith('pack:') ? id.slice(5) : null;
+      if (id !== null && cid === null) return id;
+      if (cid !== null && packed.has(cid)) return packed.get(cid)!;
       const n: NewNode = { ref: `new:${nodes.length}`, label: t.label, aliases: t.synonyms, parent: null, ...(t.definition ? { definition: t.definition } : {}) };
+      if (cid !== null) {
+        n.parent = packParent(cid);
+        n.pack = `${pack!.packId}/${cid}`;
+        packed.set(cid, n.ref);
+      }
       nodes.push(n);
       created.add(n.ref);
       addToIndex(index, { id: n.ref, label: n.label, aliases: n.aliases });
@@ -110,7 +152,9 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
       const id = ids[i]!;
       const b = t.broader === undefined ? null : (ids[t.broader] ?? null);
       // A node created by this paper hangs under the node of its broader tag (resolved inside the paper, new nodes included).
-      if (created.has(id) && b !== null && b !== id) nodes.find((n) => n.ref === id)!.parent = b;
+      // A node of the pack keeps the place the pack gives it.
+      const made = created.has(id) ? nodes.find((n) => n.ref === id)! : null;
+      if (made && made.pack === undefined && b !== null && b !== id) made.parent = b;
       if (rec.tags.includes(id) || plan.add.some((a) => a.id === id)) {
         counts.alreadyPresent++;
         return;
@@ -126,7 +170,11 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
 
 async function readAll(rt: LibraryRuntime, paths: readonly string[]): Promise<ImportPlan> {
   const { files, invalid } = await loadAnnotationFiles(paths);
-  return planImport(files, invalid, await rt.store.documents.list(), await rt.store.readTaxonomy());
+  const tax = await rt.store.readTaxonomy();
+  const state = await activeState(rt.store.dataDir);
+  const loaded = state ? await loadPack(state.packId).catch(() => null) : null;
+  const pack = state && loaded ? { packId: state.packId, concepts: loaded.concepts, rootOf: (f: string) => familyRoot(tax, state, f) } : undefined;
+  return planImport(files, invalid, await rt.store.documents.list(), tax, pack);
 }
 
 export async function previewImport(rt: LibraryRuntime, paths: readonly string[]): Promise<AnnotationImportCounts> {
@@ -165,6 +213,7 @@ async function importNow(s: MainServices, rt: LibraryRuntime, paths: readonly st
           const id = r.created[0]!.id;
           const node = next.nodes.find((x) => x.id === id)!;
           node.origin = 'import';
+          if (n.pack) node.pack = n.pack;
           if (n.definition) node.definition = n.definition;
           real.set(n.ref, id);
           left.splice(i, 1);

@@ -47,15 +47,15 @@ export function TagChip({
   return (
     <span className={classes} style={style} data-testid={testId ?? 'tag-chip'} data-tag={id}>
       <span className="tag-label">{safeText(label)}</span>
-      {origin && (
-        <span className="tag-origin" data-testid="tag-origin" data-origin={origin} title={originTitle} onClick={onConfirm} role={onConfirm ? 'button' : undefined}>
-          {origin === 'ai' ? '✦' : '⇣'}
-        </span>
-      )}
       {weight && onWeight && (
         <button type="button" className={weight.full ? 'tag-weight tag-weight--full' : 'tag-weight'} data-testid="tag-weight" aria-label={weight.label} title={weight.label} onClick={(e) => onWeight(e.currentTarget)}>
           {weight.text}
         </button>
+      )}
+      {origin && (
+        <span className="tag-origin" data-testid="tag-origin" data-origin={origin} title={originTitle} onClick={onConfirm} role={onConfirm ? 'button' : undefined}>
+          {origin === 'ai' ? '✦' : '⇣'}
+        </span>
       )}
       {onRemove && (
         <button type="button" className="tag-remove" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>

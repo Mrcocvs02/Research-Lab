@@ -84,7 +84,7 @@ describe('annotation import', () => {
     const before = await taxonomyText();
     const p = ok(await call('tagging:importPreview', { paths: [dir] }));
     expect(p).toMatchObject({ files: 6, matched: 2, newTags: 5, reusedTags: 1, alreadyPresent: 1, nodesToCreate: 4 });
-    expect(p.invalid.map((i: any) => i.file).sort()).toEqual(['bad-relevance.json', 'no-id.json']);
+    expect(p.invalid.map((i: any) => `${i.file} ${i.reason}`).sort()).toEqual(['bad-relevance.json schema', 'no-id.json schema']);
     expect(p.unmatched).toEqual([
       { file: 'nowhere.json', paperId: 'arxiv:9999.99999', reason: 'none' },
       { file: 'twin.json', paperId: 'doi:10.1000/twin', reason: 'ambiguous' },
@@ -129,5 +129,41 @@ describe('annotation import', () => {
     expect(content(await get(1))).toBe(before.d1);
     expect(content(await get(2))).toBe(before.d2);
     expect(await taxonomyText()).toBe(before.tax);
+  });
+});
+
+describe('annotation import with a field vocabulary in use', () => {
+  it('maps a tag named like a concept (any language, label or alias) onto its tag, or makes that tag under the pack ancestor; never on a shared alias only', async () => {
+    const { planImport } = await import('./import-annotations.js');
+    const { parseAnnotationFile } = await import('@rl/ai/tagging');
+    const tax = taxonomyFileSchema.parse({
+      nodes: [
+        { id: 'topic', label: 'Topic', family: 'many' },
+        { id: 'ml-ai', label: 'Apprendimento automatico e IA', parents: ['topic'], pack: 'p/topic.ml-ai' },
+        { id: 'other', label: 'Other', aliases: ['NN'] },
+      ],
+    });
+    const pack = {
+      packId: 'p',
+      concepts: [
+        { id: 'topic.ml-ai', family: 'topic', label: 'Machine learning and AI', aliases: [] },
+        { id: 'topic.ml', family: 'topic', label: 'Machine learning', labelIt: 'Apprendimento automatico', aliases: ['ML'], parent: 'topic.ml-ai' },
+        { id: 'topic.nets', family: 'topic', label: 'Neural networks', aliases: ['NN'], parent: 'topic.ml-ai' },
+      ],
+      rootOf: (f: string) => (f === 'topic' ? 'topic' : null),
+    };
+    const file = parseAnnotationFile({ paper_id: 'arxiv:2406.10195', tags: [tag('machine learning and ai', 1), tag('APPRENDIMENTO AUTOMATICO', 0.8), tag('ml', 0.6), tag('deep nets', 0.4, { synonyms: ['NN'] })] });
+    if (!file.ok) throw new Error(file.reason);
+    const plan = planImport([{ file: 'a.json', data: file.file }], [], [doc(1, { arxivId: '2406.10195' })], tax, pack);
+    const add = plan.docs[0]!.add.map((a) => a.id);
+    // The macro-area by its English label; "Machine learning" once (Italian label and alias), as a new tag linked to the concept under it.
+    expect(add[0]).toBe('ml-ai');
+    expect(plan.nodes.find((n) => n.label === 'APPRENDIMENTO AUTOMATICO')).toMatchObject({ parent: 'ml-ai', pack: 'p/topic.ml' });
+    expect(plan.counts.alreadyPresent).toBe(1);
+    // A synonym equal to an alias only (D-580): a new node, not the concept "Neural networks".
+    expect(plan.nodes.find((n) => n.label === 'deep nets')).toMatchObject({ parent: null });
+    expect(plan.nodes.find((n) => n.label === 'deep nets')!.pack).toBeUndefined();
+    // Without a pack, the same file makes stray roots.
+    expect(planImport([{ file: 'a.json', data: file.file }], [], [doc(1, { arxivId: '2406.10195' })], tax).nodes.map((n) => n.parent)).toEqual([null, null, null, null]);
   });
 });

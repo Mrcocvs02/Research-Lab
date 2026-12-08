@@ -9,11 +9,11 @@ import AnnotationImport from './AnnotationImport';
 
 vi.mock('../../../lib/rl', async () => (await import('../../../testing/mockRl')).rlModule);
 
-const counts = (matched: number) => ({ files: 3, invalid: [{ file: 'bad.json', reason: 'out of schema' }], matched, unmatched: [{ file: 'x.json', paperId: 'arxiv:0000.00000', reason: 'none' }], newTags: 4, reusedTags: 2, alreadyPresent: 1, nodesToCreate: 3 });
+const counts = (matched: number) => ({ files: 3, invalid: [{ file: 'bad.json', reason: 'json' }], matched, unmatched: [{ file: 'x.json', paperId: 'arxiv:0000.00000', reason: 'none' }], newTags: 4, reusedTags: 2, alreadyPresent: 1, nodesToCreate: 3 });
 
 function setup(matched: number, changeId: string | null) {
   setHandlers({
-    'dialog:chooseFolder': () => ({ path: '/data/annotations', name: 'annotations' }),
+    'dialog:chooseFolder': () => ({ path: '/data/annotations/run-3', name: 'annotations' }),
     'tagging:importPreview': () => counts(matched),
     'tagging:import': () => ({ ...counts(matched), changeId, documentsChanged: changeId ? 2 : 0, createdNodeIds: changeId ? ['n1', 'n2'] : [] }),
     'history:undo': () => ({ summary: 'import' }),
@@ -37,10 +37,11 @@ describe('annotation import dialog (D-594)', () => {
     fireEvent.click(screen.getByTestId('annot-choose-folder'));
     await screen.findByTestId('annot-preview');
     expect(callsTo('dialog:chooseFolder')).toEqual([expect.objectContaining({ purpose: 'resource-folder' })]);
-    expect(callsTo('tagging:importPreview')).toEqual([{ paths: ['/data/annotations'] }]);
+    expect(callsTo('tagging:importPreview')).toEqual([{ paths: ['/data/annotations/run-3'] }]);
     expect(screen.getByTestId('annot-matched').textContent).toBe('Papers matched: 0');
+    expect(screen.getByText('…/annotations/run-3')).toBeTruthy();
     expect(screen.getByTestId('annot-unmatched').textContent).toContain('x.json · arxiv:0000.00000 · no paper');
-    expect(screen.getByTestId('annot-invalid').textContent).toContain('bad.json · out of schema');
+    expect(screen.getByTestId('annot-invalid').textContent).toContain('bad.json · Invalid JSON');
     expect(confirm().disabled).toBe(true);
     expect(callsTo('tagging:import')).toEqual([]);
   });
@@ -49,7 +50,7 @@ describe('annotation import dialog (D-594)', () => {
     const { onSort } = setup(2, 'chg-1');
     fireEvent.click(screen.getByTestId('annot-choose-folder'));
     await waitFor(() => expect(confirm().disabled).toBe(false));
-    expect(screen.getByTestId('annot-new').textContent).toBe('New tags: 4');
+    expect(screen.getByTestId('annot-new').textContent).toBe('New tag assignments, to new concepts: 4');
     fireEvent.click(confirm());
     expect((await screen.findByTestId('annot-report')).textContent).toBe('Documents changed: 2 · concepts created: 2');
     fireEvent.click(screen.getByTestId('annot-sort'));

@@ -10,8 +10,11 @@ import { rl } from '../../../lib/rl';
 import { safeText } from '../safeText';
 import '../../chat/dialogs.css';
 
-/** A long path as its end: "…/annotations/run-3". */
-const short = (p: string) => (p.length > 48 ? `…${p.slice(-47)}` : p);
+/** A path as its last two parts, "…/annotations/run-3": never a part of the user's own folders. */
+const short = (p: string) => {
+  const parts = p.split(/[\\/]/).filter(Boolean);
+  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : p;
+};
 
 /**
  * "Import annotations…" (D-594): choose a folder or a file, a preview that writes nothing, then the report with "Undo the import"
@@ -99,7 +102,7 @@ export default function AnnotationImport({ onClose, onSort }: { onClose(): void;
               <ul>
                 {p.invalid.map((x) => (
                   <li key={x.file}>
-                    {safeText(x.file)} · {safeText(x.reason)}
+                    {safeText(x.file)} · {t(`tax.annot.reason_${x.reason}`, { defaultValue: t('tax.annot.reason_read') })}
                   </li>
                 ))}
               </ul>

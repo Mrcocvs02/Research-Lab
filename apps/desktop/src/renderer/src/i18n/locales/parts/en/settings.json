@@ -28,8 +28,8 @@
       "citeKeyAuthorYear": "Author and year (smith2020)",
       "citeKeyAuthorYearTitle": "Author, year and a word of the title (smith2020attention)",
       "paperNetwork": "Paper network",
-      "paperNetworkHelp": "What links papers in the Map. The network by concepts is computed once and then kept in a cache: it is computed again only when the tags or their weights change.",
-      "paperNetworkAuto": "Automatic (recommended): by concepts when 70 % of the papers have at least 3 tags",
+      "paperNetworkHelp": "What links papers in the Map. Automatic uses the concepts when 70 % of the papers have at least 3 tags, else the text. The network by concepts is computed once and then kept in a cache: it is computed again only when the tags or their weights change.",
+      "paperNetworkAuto": "Automatic (recommended)",
       "paperNetworkTags": "By concepts (tags)",
       "paperNetworkText": "Text only"
     },

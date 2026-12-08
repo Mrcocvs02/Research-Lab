@@ -37,7 +37,7 @@ export interface PprParams {
   maxReasons: number;
 }
 
-export const PPR_DEFAULTS: PprParams = { K: 5, chanceEdges: 1, anchorRel: 0.6, restart: 0.15, anchorDf: 0.25, relative: 0.5, cap: null, shuffles: 3, seed: 0, maxReasons: 4 };
+export const PPR_DEFAULTS: PprParams = { K: 5, chanceEdges: 1, anchorRel: 0.6, restart: 0.5, anchorDf: 0.25, relative: 0.5, cap: null, shuffles: 3, seed: 0, maxReasons: 4 };
 export const DISPLAY_WEIGHT = { strong: 0.9, moderate: 0.65, weak: 0.4 } as const;
 export type NetworkStrength = keyof typeof DISPLAY_WEIGHT;
 

@@ -450,10 +450,15 @@
       "legend": {
         "strong": "Strong",
         "moderate": "Moderate",
-        "weak": "Weak · only around the paper in focus",
+        "weak": "Weak · focus only",
         "similar": "Similar text",
         "cites": "Citation",
         "linked": "Your link"
+      },
+      "legendShort": {
+        "strong": "Strong",
+        "moderate": "Moderate",
+        "weak": "Weak"
       },
       "linkWith": {
         "strong": "strong link with the selected paper",
@@ -470,19 +475,15 @@
       "title_one": "Linked by concepts ({{count}})",
       "title_other": "Linked by concepts ({{count}})",
       "scope": "In the network of the whole library",
-      "star": "★ = anchor: a rare concept, central in both papers.",
+      "key": "Numbers: relevance of the concept here · in the other paper",
       "pending": "The paper network is not ready yet: it is computed when the Map opens.",
       "none": "No link by concepts (few shared tags).",
-      "strong": "Strong",
-      "moderate": "Moderate",
-      "weak": "Weak",
       "group": {
         "strong": "Strong",
         "moderate": "Moderate",
         "weak": "Weak · exploration"
       },
       "aria": "relevance {{here}} here and {{there}} in the other paper",
-      "anchor": "anchor: a rare concept, central in both",
       "papers_one": "in {{count}} paper",
       "papers_other": "in {{count}} papers"
     }

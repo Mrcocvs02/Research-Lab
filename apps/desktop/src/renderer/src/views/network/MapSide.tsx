@@ -54,6 +54,25 @@ const Sample = ({ w, dash = [], color, dot = false }: { w: number; dash?: number
   </svg>
 );
 
+const muted = 'var(--text-muted)';
+const STRENGTHS = ['strong', 'moderate', 'weak'] as const;
+const NetSample = ({ k }: { k: (typeof STRENGTHS)[number] }) => <Sample w={NET_STROKE[k].w} dash={NET_STROKE[k].dash} color={muted} />;
+
+/** The three strengths in one line of the strip, visible without opening the controls (below 1440 px). */
+function StripLegend() {
+  const { t } = useTranslation();
+  return (
+    <ul className="map-strip-legend" aria-label={t('network.blocks.edges')} data-testid="map-strip-legend">
+      {STRENGTHS.map((k) => (
+        <li key={k}>
+          <NetSample k={k} />
+          {t(`network.blocks.legendShort.${k}`)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The legend of the edges (D-587): the network strengths only when the evidence has them. */
 function EdgeLegend({ net }: { net: boolean }) {
   const { t } = useTranslation();
@@ -63,10 +82,9 @@ function EdgeLegend({ net }: { net: boolean }) {
       <span>{text}</span>
     </li>
   );
-  const muted = 'var(--text-muted)';
   return (
     <ul className="map-edge-legend" data-testid="map-edge-legend">
-      {net && (['strong', 'moderate', 'weak'] as const).map((k) => item(k, <Sample w={NET_STROKE[k].w} dash={NET_STROKE[k].dash} color={muted} />, t(`network.blocks.legend.${k}`)))}
+      {net && STRENGTHS.map((k) => item(k, <NetSample k={k} />, t(`network.blocks.legend.${k}`)))}
       {item('similar', <Sample w={1} dash={[4, 4]} color={muted} />, t('network.blocks.legend.similar'))}
       {item('cites', <Sample w={1.5} color="currentColor" dot />, t('network.blocks.legend.cites'))}
       {item('linked', <Sample w={1.8} color="var(--accent)" dot />, t('network.blocks.legend.linked'))}
@@ -216,6 +234,7 @@ export function MapStrip(p: FrameProps) {
       ) : (
         <div className="map-strip-blocks">{p.legend}</div>
       )}
+      {p.controls.net && p.controls.mode !== 'none' && <StripLegend />}
       <ChipPop label={t('network.blocks.controls')} testId="map-strip-controls" width={320}>
         <div className="net-pop-body">
           {p.extra}

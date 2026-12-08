@@ -45,7 +45,8 @@
       "map": "Panorama",
       "network": "Collegamenti",
       "explore": "Esplora",
-      "surprising": "Vicini inattesi"
+      "surprising": "Vicini inattesi",
+      "whole": "Rete completa"
     },
     "scope": {
       "label": "Ambito",
@@ -486,6 +487,32 @@
       "aria": "rilevanza {{here}} qui e {{there}} nell'altro paper",
       "papers_one": "in {{count}} paper",
       "papers_other": "in {{count}} paper"
+    },
+    "whole": {
+      "scope": "Ambito della rete",
+      "library": "Tutta la libreria",
+      "search": "Vai a un paper",
+      "searchPlaceholder": "Cerca un paper nella rete…",
+      "show": "Mostra",
+      "weak": "Collegamenti deboli",
+      "isolated": "Paper senza collegamenti",
+      "reflow": "Ridisponi",
+      "count": "{{papers}} paper · {{edges}} collegamenti · {{groups}} gruppi",
+      "computing": "Calcolo della rete dei paper…",
+      "textMode": "Meno del 70% dei paper qui ha almeno 3 tag: la rete collega solo quelli con tag.",
+      "capped": "Mostrati i {{shown}} paper più collegati su {{total}}.",
+      "empty": {
+        "title": "Nessun paper con tag qui",
+        "text": "La rete completa collega i paper attraverso i concetti (tag) che condividono. Importa le annotazioni o assegna i tag dalla Libreria."
+      },
+      "unnamed": "Gruppo senza nome",
+      "isolatedCount_one": "{{count}} paper senza collegamenti",
+      "isolatedCount_other": "{{count}} paper senza collegamenti",
+      "hint": "Clic: dettagli · doppio clic: i suoi collegamenti · trascina per fissare",
+      "label": "Rete completa dei paper",
+      "cardGroup": "Gruppo: {{name}}",
+      "cardLinks_one": "Collegato a {{count}} paper",
+      "cardLinks_other": "Collegato a {{count}} paper"
     }
   }
 }

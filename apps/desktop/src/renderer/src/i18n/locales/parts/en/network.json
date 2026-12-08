@@ -45,7 +45,8 @@
       "map": "Overview",
       "network": "Links",
       "explore": "Explore",
-      "surprising": "Unexpected pairs"
+      "surprising": "Unexpected pairs",
+      "whole": "Whole network"
     },
     "scope": {
       "label": "Scope",
@@ -486,6 +487,32 @@
       "aria": "relevance {{here}} here and {{there}} in the other paper",
       "papers_one": "in {{count}} paper",
       "papers_other": "in {{count}} papers"
+    },
+    "whole": {
+      "scope": "Network scope",
+      "library": "Whole library",
+      "search": "Go to a paper",
+      "searchPlaceholder": "Find a paper in the network…",
+      "show": "Show",
+      "weak": "Weak links",
+      "isolated": "Papers without links",
+      "reflow": "Re-layout",
+      "count": "{{papers}} papers · {{edges}} links · {{groups}} groups",
+      "computing": "Computing the paper network…",
+      "textMode": "Fewer than 70% of the papers here have 3 tags or more: the network links only the tagged ones.",
+      "capped": "Showing the {{shown}} most linked papers of {{total}}.",
+      "empty": {
+        "title": "No tagged papers here",
+        "text": "The whole network links papers through the concepts (tags) they share. Import annotations or tag papers from the Library."
+      },
+      "unnamed": "Unnamed group",
+      "isolatedCount_one": "{{count}} paper without links",
+      "isolatedCount_other": "{{count}} papers without links",
+      "hint": "Click: details · double click: its links · drag to pin",
+      "label": "Whole paper network",
+      "cardGroup": "Group: {{name}}",
+      "cardLinks_one": "Linked to {{count}} paper",
+      "cardLinks_other": "Linked to {{count}} papers"
     }
   }
 }

@@ -40,8 +40,9 @@ import './network.css';
 import './vicinity.css';
 
 const ModelOptions = lazyView(() => import('./ModelOptions').then((m) => ({ default: m.ModelOptions })), ['network']);
+const PaperNet = lazyView(() => import('./PaperNet').then((m) => ({ default: m.PaperNet })), ['network']);
 const NetworkReasons = lazyView(() => import('./NetworkReasons').then((m) => ({ default: m.NetworkReasons })), ['network']);
-const TABS = ['map', 'network', 'explore', 'surprising'] as const;
+const TABS = ['map', 'whole', 'network', 'explore', 'surprising'] as const;
 type Tab = (typeof TABS)[number];
 const PHASES: Phase[] = ['vectors', 'similarity', 'clusters', 'layout'];
 
@@ -433,6 +434,13 @@ export function NetworkView() {
               {visited.has('map') && (
                 <div role="tabpanel" id="net-panel-map" aria-labelledby="net-tab-map" hidden={tab !== 'map'} className="net-panel">
                   {status ? <MapPanel active={tab === 'map'} status={status} mapVersion={model.mapVersion} scopes={scopes} selected={doc} onSelect={setDoc} onMapChanged={model.bumpMap} onRead={readDoc} onExplore={() => exploreDim('topic')} onVicinity={(id) => centerOn(id, t('network.untitled'))} light={lightNode} onBuild={() => void model.build()} onInfo={setMapInfo} highlight={panorama} onPath={startPath} request={mapReq} onViewOpened={() => setViews((n) => n + 1)} /> : null}
+                </div>
+              )}
+              {visited.has('whole') && (
+                <div role="tabpanel" id="net-panel-whole" aria-labelledby="net-tab-whole" hidden={tab !== 'whole'} className="net-panel">
+                  <Lazy>
+                    <PaperNet active={tab === 'whole'} scopes={scopes} selected={doc} onSelect={setDoc} onVicinity={centerOn} />
+                  </Lazy>
                 </div>
               )}
               {visited.has('network') && (

@@ -1,0 +1,112 @@
+/**
+ * Groups of the whole paper network (D-600): Louvain (local moving, then aggregation, repeated) on the weighted edges,
+ * deterministic (fixed order, ties to the lower group). Each group is named by the shared concepts that hold it together.
+ */
+export interface WEdge {
+  a: string;
+  b: string;
+  w: number;
+}
+
+type Adj = Array<Map<number, number>>;
+
+/** One local-moving phase: every node joins the neighbouring group with the best modularity gain, until nothing moves. */
+function moveNodes(adj: Adj, k: Float64Array, m2: number): Int32Array {
+  const n = adj.length;
+  const comm = Int32Array.from({ length: n }, (_, i) => i);
+  const tot = Float64Array.from(k);
+  for (let pass = 0; pass < 100; pass++) {
+    let moved = false;
+    for (let i = 0; i < n; i++) {
+      const ci = comm[i]!;
+      const links = new Map<number, number>();
+      for (const [j, w] of adj[i]!) if (j !== i) links.set(comm[j]!, (links.get(comm[j]!) ?? 0) + w);
+      tot[ci]! -= k[i]!;
+      const gain = (c: number): number => (links.get(c) ?? 0) - (tot[c]! * k[i]!) / m2;
+      let best = ci;
+      let bestGain = gain(ci);
+      for (const c of [...links.keys()].sort((x, y) => x - y)) {
+        const g = gain(c);
+        if (g > bestGain + 1e-12) {
+          best = c;
+          bestGain = g;
+        }
+      }
+      tot[best]! += k[i]!;
+      if (best !== ci) {
+        comm[i] = best;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return comm;
+}
+
+/** Group of each id (0 = the largest group; ties by first id). Ids without edges are groups of one. */
+export function communities(ids: readonly string[], edges: readonly WEdge[]): Map<string, number> {
+  const order = [...new Set(ids)].sort();
+  const at = new Map(order.map((id, i) => [id, i]));
+  let adj: Adj = order.map(() => new Map());
+  for (const e of edges) {
+    const i = at.get(e.a);
+    const j = at.get(e.b);
+    if (i === undefined || j === undefined || i === j || !(e.w > 0)) continue;
+    adj[i]!.set(j, (adj[i]!.get(j) ?? 0) + e.w);
+    adj[j]!.set(i, (adj[j]!.get(i) ?? 0) + e.w);
+  }
+  const label = Int32Array.from({ length: order.length }, (_, i) => i);
+  for (let level = 0; level < 20; level++) {
+    const k = Float64Array.from(adj, (m) => [...m.values()].reduce((s, w) => s + w, 0));
+    const m2 = k.reduce((s, x) => s + x, 0);
+    if (m2 === 0) break;
+    const comm = moveNodes(adj, k, m2);
+    const renum = new Map<number, number>();
+    for (const c of comm) if (!renum.has(c)) renum.set(c, renum.size);
+    if (renum.size === adj.length) break;
+    for (let i = 0; i < label.length; i++) label[i] = renum.get(comm[label[i]!]!)!;
+    const next: Adj = Array.from({ length: renum.size }, () => new Map());
+    adj.forEach((m, i) => {
+      const ci = renum.get(comm[i]!)!;
+      for (const [j, w] of m) {
+        const cj = renum.get(comm[j]!)!;
+        next[ci]!.set(cj, (next[ci]!.get(cj) ?? 0) + w);
+      }
+    });
+    adj = next;
+  }
+  const members = new Map<number, number[]>();
+  label.forEach((c, i) => (members.get(c) ?? members.set(c, []).get(c)!).push(i));
+  const ranked = [...members.values()].sort((x, y) => y.length - x.length || x[0]! - y[0]!);
+  const out = new Map<string, number>();
+  ranked.forEach((m, g) => m.forEach((i) => out.set(order[i]!, g)));
+  return out;
+}
+
+export interface ReasonEdge {
+  source: string;
+  target: string;
+  reasons: ReadonlyArray<{ name: string; anchor: boolean; relevance: readonly [number, number] }>;
+}
+
+/**
+ * Names of each group: the concepts its inner edges share, weighted by the lower relevance (twice for an anchor), times how
+ * rare the concept is among the groups (a concept in every group names none). At most `top` names, strongest first.
+ */
+export function groupNames(group: ReadonlyMap<string, number>, edges: readonly ReasonEdge[], top = 2): Map<number, string[]> {
+  const score = new Map<number, Map<string, number>>();
+  for (const e of edges) {
+    const g = group.get(e.source);
+    if (g === undefined || g !== group.get(e.target)) continue;
+    const s = score.get(g) ?? score.set(g, new Map()).get(g)!;
+    for (const r of e.reasons) s.set(r.name, (s.get(r.name) ?? 0) + (r.anchor ? 2 : 1) * Math.min(r.relevance[0], r.relevance[1]));
+  }
+  const df = new Map<string, number>();
+  for (const s of score.values()) for (const name of s.keys()) df.set(name, (df.get(name) ?? 0) + 1);
+  const out = new Map<number, string[]>();
+  for (const [g, s] of score) {
+    const ranked = [...s].map(([name, v]) => [name, v * Math.log(1 + score.size / df.get(name)!)] as const).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
+    out.set(g, ranked.slice(0, top).map(([name]) => name));
+  }
+  return out;
+}

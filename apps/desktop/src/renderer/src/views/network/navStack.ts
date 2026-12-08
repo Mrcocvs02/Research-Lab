@@ -3,7 +3,7 @@
  * A state is what the user would expect to find again: the tab, the grouping family, the selected paper, the centre of the
  * neighbourhood, the path between two papers and the frame of the camera.
  */
-export type NavTab = 'map' | 'network' | 'explore' | 'surprising';
+export type NavTab = 'map' | 'whole' | 'network' | 'explore' | 'surprising';
 
 export interface NavState {
   tab: NavTab;

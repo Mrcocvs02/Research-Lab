@@ -318,6 +318,7 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
     const reasons: NetworkReason[] = [];
     const stems: Array<Set<string>> = [];
     for (const r of ranked) {
+      if (!r.anchor && df[r.c]! > dfMax) continue; // names the field, not the link
       const cid = cids[r.c]!;
       const name = names[cid] ?? cid;
       const stem = stemOf(name);

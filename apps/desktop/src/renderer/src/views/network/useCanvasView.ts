@@ -84,6 +84,8 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
   const size = useRef({ w: 0, h: 0, dpr: 1 });
   const raf = useRef(0);
   const fitted = useRef(false);
+  /** The last fitted view: while the camera still shows it (or flies to it), a resize fits again. */
+  const fitAt = useRef<View | null>(null);
   const motion = useRef<Motion>(newMotion());
   const last = useRef(0);
   const frames = useRef(0);
@@ -156,6 +158,7 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
       const cap = o.current.maxFit?.();
       if (cap !== undefined && v.k > cap) v.k = cap;
       base.current = v.k;
+      fitAt.current = v;
       if (animate && fitted.current && !reducedMotion()) {
         stop();
         motion.current.flight = makeFlight(view.current, v, 600, w, h);
@@ -210,8 +213,10 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
       size.current = { w, h, dpr };
       el.width = Math.max(1, Math.round(w * dpr));
       el.height = Math.max(1, Math.round(h * dpr));
-      if (!fitted.current) fit();
-      else requestDraw();
+      if (!fitted.current || view.current === fitAt.current || motion.current.flight?.to === fitAt.current) {
+        stop();
+        fit();
+      } else requestDraw();
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -235,7 +240,7 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
       if (raf.current) cancelAnimationFrame(raf.current);
       raf.current = 0;
     };
-  }, [fit, requestDraw, zoom]);
+  }, [fit, requestDraw, stop, zoom]);
 
   /** Ends a drag or a rectangle in progress without committing it (Esc); true when there was one. */
   const cancelGesture = useCallback((): boolean => {

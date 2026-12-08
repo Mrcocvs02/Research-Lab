@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { layoutBlocks } from '../../../../../../../packages/graph/src/blocks';
 import type { MapTheme } from './colors';
 import { fitView } from './geometry';
+import type { EvEdge } from './edges';
 import { buildBlockView, drawBlocks, hitBlocks, peekMeta, tickBox, CELL_H, CELL_W, HEAD, type BlocksExtras, type BlocksFrame, type FamilyResponse } from './blocksDraw';
 
 vi.mock('../../lib/rl', () => ({
@@ -202,5 +203,44 @@ describe('reading marks, rings of the selection and isolated papers (D-525, D-52
   it('draws the destination of a drag, the lit pair of blocks and the ghost without throwing', () => {
     expect(() => run({ drop: { block: 1, valid: true }, pairLit: [0, 2], ghost: { sx: 50, sy: 60, idx: 3, count: 4 } })).not.toThrow();
     expect(() => run({ drop: { block: 1, valid: false }, ghost: { sx: 50, sy: 60, idx: 3, count: 1 } })).not.toThrow();
+  });
+});
+
+describe('network edges: strength by stroke, the focus on top (wave C)', () => {
+  const width = 1200;
+  const height = 800;
+  const bv = view(width / height);
+  const v = fitView(bv.bounds, width, height);
+  const tag = (a: string, b: string, strength: EvEdge['strength']): EvEdge => ({ a, b, e: 0.5, kinds: ['tags'], strength });
+  /** The strokes in the colour of the edges (`muted`), with the opacity, width and dashes in force. */
+  const strokes = (sel: number, edges: EvEdge[], bundles: BlocksFrame['bundles'] = []) => {
+    const out: Array<{ alpha: number; width: number; dash: number[] }> = [];
+    const state: Record<string, unknown> = { globalAlpha: 1, lineWidth: 1, strokeStyle: '', dash: [] };
+    const target: Record<string, unknown> = {
+      measureText: (s: string) => ({ width: s.length * 6.5 }),
+      setLineDash: (d: number[]) => (state.dash = d),
+      stroke: () => state.strokeStyle === theme.muted && out.push({ alpha: state.globalAlpha as number, width: state.lineWidth as number, dash: state.dash as number[] }),
+    };
+    const ctx = new Proxy(target, { get: (t, k: string) => (k in t ? t[k] : k in state ? state[k] : () => undefined), set: (_t, k: string, val) => ((state[k] = val), true) }) as unknown as CanvasRenderingContext2D;
+    drawBlocks({ ctx, w: width, h: height, v, bv, th: theme, hover: -1, sel, cursor: -1, lit: -1, edges, bundles, forced: new Set(), central: new Set(), allow: null, fly: null, redraw: () => undefined });
+    return out;
+  };
+  const strong = tag('d0', 'd1', 'strong');
+  const moderate = tag('d2', 'd3', 'moderate');
+
+  it('draws a strong edge 3 px at 0.75 at least, a moderate one 1.2 px, a bundle like its strongest pair', () => {
+    const [bundle, s, m] = strokes(-1, [strong, moderate], [{ a: 0, b: 1, pairs: [moderate, strong] }]);
+    expect(s!.width).toBe(3);
+    expect(s!.alpha).toBeGreaterThanOrEqual(0.7);
+    expect(m!.width).toBe(1.2);
+    expect(bundle!.width).toBe(3);
+  });
+
+  it('with a paper in focus fades the other edges to 0.15 and draws its own last, at full opacity', () => {
+    const out = strokes(bv.index.get('d0')!, [strong, moderate], [{ a: 0, b: 1, pairs: [moderate, moderate] }]);
+    expect(out.map((x) => x.width)).toEqual([1.2, 1.2, 3]);
+    expect(out[0]!.alpha).toBeCloseTo(0.15 * 0.45);
+    expect(out[1]!.alpha).toBeCloseTo(0.15 * 0.45);
+    expect(out[2]!.alpha).toBe(1);
   });
 });

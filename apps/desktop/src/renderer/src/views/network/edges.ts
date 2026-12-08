@@ -80,11 +80,21 @@ export interface EvEdge {
   kinds: Array<'cites' | 'linked' | 'similar' | 'tags'>;
   w?: number | undefined;
   weak?: boolean | undefined;
-  strength?: 'strong' | 'moderate' | 'weak' | undefined;
+  strength?: Strength | undefined;
 }
 export type EdgeMode = 'selected' | 'strong' | 'none';
+export type Strength = 'strong' | 'moderate' | 'weak';
 /** Strokes of the network edges by strength (D-587): thickness and dash, never the colour alone; the Map and its legend share them. */
-export const NET_STROKE: Record<'strong' | 'moderate' | 'weak', { w: number; dash: number[] }> = { strong: { w: 2.4, dash: [] }, moderate: { w: 1.3, dash: [] }, weak: { w: 1, dash: [1.5, 3.5] } };
+export const NET_STROKE: Record<Strength, { w: number; dash: number[] }> = { strong: { w: 3, dash: [] }, moderate: { w: 1.2, dash: [] }, weak: { w: 1.4, dash: [1.5, 3] } };
+/** Opacity of a network edge: a strong one at least 0.75, the others at least 0.45, so a thin moderate one still reads. */
+export const netAlpha = (s: Strength, weight: number, dark: boolean): number => Math.max(s === 'strong' ? 0.75 : 0.45, edgeAlpha(weight, dark));
+const RANK: Record<Strength, number> = { weak: 0, moderate: 1, strong: 2 };
+/** The strength of a bundle: that of its strongest network pair (null without one). */
+export function bundleStrength(pairs: readonly EvEdge[]): Strength | null {
+  let best: Strength | null = null;
+  for (const e of pairs) if (e.strength && (best === null || RANK[e.strength] > RANK[best])) best = e.strength;
+  return best;
+}
 export type EvFilter = Record<'cites' | 'linked' | 'similar', boolean>;
 /** Edges of the selected or hovered paper, and the degree allowed to each paper in the "strong" mode. */
 export const K_SELECTED = 5;

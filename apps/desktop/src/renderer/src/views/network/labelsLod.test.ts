@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byline, centralPapers, cutTitle, placeTopicLabels, planPaperLabels, TOPIC_LABEL_H, type Box } from './labelsLod';
+import { byline, centralPapers, cutTitle, wrapTitle, placeTopicLabels, planPaperLabels, TOPIC_LABEL_H, type Box } from './labelsLod';
 
 const apart = (a: Box, b: Box): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
 
@@ -29,6 +29,12 @@ describe('labels of the papers', () => {
     expect(byline(['Vaswani, Ashish', 'Shazeer, Noam'], 2017)).toBe('Vaswani 2017');
     expect(byline(['Ada Lovelace'], null)).toBe('Lovelace');
     expect(byline([], 1999)).toBe('1999');
+  });
+
+  it('wraps a title over two lines at a space, a long first word with a hyphen', () => {
+    expect(wrapTitle('Short', 12)).toEqual(['Short', '']);
+    expect(wrapTitle('Attention is all you need for everything', 16)).toEqual(['Attention is all', 'you need for…']);
+    expect(wrapTitle('Unconditional advantage', 10)).toEqual(['Unconditi-', 'onal adva…']);
   });
 
   it('picks the top tenth by degree and at least one paper per block', () => {

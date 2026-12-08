@@ -1,9 +1,9 @@
 import type { Channels, ResponseOf } from '@rl/core';
 import { rl } from '../../lib/rl';
-import { bundleWidth, controlPoint, edgeAlpha, NET_STROKE, type Bundle, type EvEdge } from './edges';
+import { bundleStrength, bundleWidth, controlPoint, edgeAlpha, NET_STROKE, netAlpha, type Bundle, type EvEdge } from './edges';
 import { boundsOf, toScreenX, toScreenY, type Bounds, type View } from './geometry';
 import type { MapTheme } from './colors';
-import { ALL_LABELS_CELL_PX, byline, cutTitle, planPaperLabels, type Box, type PaperLabel } from './labelsLod';
+import { ALL_LABELS_CELL_PX, byline, cutTitle, planPaperLabels, wrapTitle, type Box, type PaperLabel } from './labelsLod';
 
 /** Drawing of the blocks of the Map (D-498, section 19.2.2 and 19.2.4): pure geometry plus one function that paints a frame. */
 export type FamilyResponse = ResponseOf<Channels, 'graph:family'>;
@@ -284,7 +284,9 @@ export function drawBlocks(f: BlocksFrame, extrasArg?: BlocksExtras): BlocksOut 
   });
   ctx.globalAlpha = 1;
 
-  // Bundles between blocks, then the single edges.
+  // Bundles between blocks, then the single edges. With a paper in focus, every edge that does not touch it fades to 0.15 and its own are drawn on top at full opacity.
+  const focusIdx = new Set([f.hover, f.sel, f.cursor].filter((i) => i >= 0));
+  const rest = focusIdx.size > 0 ? 0.15 : 1;
   for (const bd of f.bundles) {
     const A = bv.blocks[bd.a]!;
     const B = bv.blocks[bd.b]!;
@@ -292,14 +294,18 @@ export function drawBlocks(f: BlocksFrame, extrasArg?: BlocksExtras): BlocksOut 
     const rb = { x: sx(B.x), y: sy(B.y), w: B.w * k, h: B.h * k };
     const [ax, ay] = leave(ra, rb.x + rb.w / 2, rb.y + rb.h / 2);
     const [bx, by] = leave(rb, ra.x + ra.w / 2, ra.y + ra.h / 2);
+    // A bundle of the network takes the stroke of its strongest pair; one without (citations, text) its width from the count.
+    const s = bundleStrength(bd.pairs);
     ctx.strokeStyle = th.muted;
-    ctx.globalAlpha = 0.6;
-    ctx.lineWidth = bundleWidth(bd.pairs.length);
+    ctx.globalAlpha = rest * (s ? netAlpha(s, 0, th.dark) : 0.6);
+    ctx.lineWidth = s ? NET_STROKE[s].w : bundleWidth(bd.pairs.length);
+    ctx.setLineDash(s ? NET_STROKE[s].dash : []);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.lineCap = 'butt';
   }
   ctx.globalAlpha = 1;
@@ -323,50 +329,57 @@ export function drawBlocks(f: BlocksFrame, extrasArg?: BlocksExtras): BlocksOut 
       ctx.setLineDash([]);
     }
   }
-  for (const e of f.edges) {
-    const a = bv.index.get(e.a);
-    const b = bv.index.get(e.b);
-    if (a === undefined || b === undefined) continue;
-    const [ax, ay] = screenDot(f, a);
-    const [bx, by] = screenDot(f, b);
-    const c = controlPoint(ax, ay, bx, by, 0.12);
-    const explicit = e.kinds.includes('cites') || e.kinds.includes('linked');
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.quadraticCurveTo(c.x, c.y, bx, by);
-    if (e.kinds.includes('linked')) {
-      ctx.strokeStyle = th.accent;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([]);
-    } else if (e.kinds.includes('cites')) {
-      ctx.strokeStyle = th.text;
-      ctx.globalAlpha = 0.6;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([]);
-    } else if (e.kinds.includes('tags')) {
-      // A network edge: the colour of the similarity, its strength by thickness and dash (D-587).
-      const s = NET_STROKE[e.strength ?? (e.weak ? 'weak' : 'moderate')];
-      ctx.strokeStyle = th.muted;
-      ctx.globalAlpha = edgeAlpha(e.e, th.dark);
-      ctx.lineWidth = s.w;
-      ctx.setLineDash(s.dash);
-      ctx.lineCap = 'round';
-    } else {
-      ctx.strokeStyle = th.muted;
-      ctx.globalAlpha = edgeAlpha(e.w ?? e.e, th.dark);
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.lineCap = 'butt';
-    if (explicit) {
-      // A small head at the second end: the direction of a citation is not kept, so it only marks the end of the link.
-      ctx.fillStyle = ctx.strokeStyle;
+  for (const pass of [false, true]) {
+    for (const e of f.edges) {
+      const a = bv.index.get(e.a);
+      const b = bv.index.get(e.b);
+      if (a === undefined || b === undefined) continue;
+      const own = focusIdx.has(a) || focusIdx.has(b);
+      if (own !== pass) continue;
+      // Its own edges at full opacity (the text similarity keeps its weight), the others faded behind them.
+      const op = (base: number): number => (own ? (e.kinds.length === 1 && e.kinds[0] === 'similar' ? base : 1) : base * rest);
+      const [ax, ay] = screenDot(f, a);
+      const [bx, by] = screenDot(f, b);
+      const c = controlPoint(ax, ay, bx, by, 0.12);
+      const explicit = e.kinds.includes('cites') || e.kinds.includes('linked');
       ctx.beginPath();
-      ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(c.x, c.y, bx, by);
+      if (e.kinds.includes('linked')) {
+        ctx.strokeStyle = th.accent;
+        ctx.globalAlpha = op(0.9);
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([]);
+      } else if (e.kinds.includes('cites')) {
+        ctx.strokeStyle = th.text;
+        ctx.globalAlpha = op(0.6);
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+      } else if (e.kinds.includes('tags')) {
+        // A network edge: the colour of the similarity, its strength by thickness and dash (D-587).
+        const strength = e.strength ?? (e.weak ? 'weak' : 'moderate');
+        const s = NET_STROKE[strength];
+        ctx.strokeStyle = th.muted;
+        ctx.globalAlpha = op(netAlpha(strength, e.e, th.dark));
+        ctx.lineWidth = s.w;
+        ctx.setLineDash(s.dash);
+        ctx.lineCap = 'round';
+      } else {
+        ctx.strokeStyle = th.muted;
+        ctx.globalAlpha = op(edgeAlpha(e.w ?? e.e, th.dark));
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
+      if (explicit) {
+        // A small head at the second end: the direction of a citation is not kept, so it only marks the end of the link.
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -486,7 +499,7 @@ export function drawBlocks(f: BlocksFrame, extrasArg?: BlocksExtras): BlocksOut 
       const forced = i === f.hover || i === f.sel || i === f.cursor || f.forced.has(i) || (multi !== null && multi.has(i) && multiShown <= MULTI_LABELS_MAX);
       if (wide || forced || f.central.has(i)) items.push({ id: bv.ids[i]!, x: dots[j * 2]!, y: dots[j * 2 + 1]!, forced, rank: f.central.has(i) ? 1 : 0, dimmed: faded(i) });
     });
-    out.labels = paintLabels(ctx, items, out.names, w, h, Math.max(24, CELL_W * k - DOT_X * k - TEXT_X - 6), th, f.redraw);
+    out.labels = paintLabels(ctx, items, out.names, w, h, Math.max(24, CELL_W * k - DOT_X * k - TEXT_X - 6), th, f.redraw, Infinity, CELL_H * k);
   }
   if (ex?.ghost) paintGhost(f, ex.ghost);
   return out;
@@ -531,24 +544,37 @@ export interface LabelItem {
 
 /**
  * Two lines (title, "Surname year") to the right of each dot, in boxes that overlap neither each other nor `fixed` (the names of the blocks).
- * `room` is the width the text may take. Titles still being fetched are asked for and drawn once they arrive. Returns the boxes drawn.
+ * `room` is the width the text may take. `pitch` is the height of a row of cells (0 off the blocks): from 32 px a title too long for one line
+ * goes on in the second line instead of the byline, from 46 px it has two lines and the byline a third. Titles still being fetched are asked
+ * for and drawn once they arrive. Returns the boxes drawn.
  */
-export function paintLabels(ctx: CanvasRenderingContext2D, items: readonly LabelItem[], fixed: readonly Box[], w: number, h: number, room: number, th: MapTheme, redraw: () => void, cap = Infinity): Array<Box & { id: string }> {
+export function paintLabels(ctx: CanvasRenderingContext2D, items: readonly LabelItem[], fixed: readonly Box[], w: number, h: number, room: number, th: MapTheme, redraw: () => void, cap = Infinity, pitch = 0): Array<Box & { id: string }> {
   wantMeta(items.map((it) => it.id), redraw);
   const chars = Math.max(6, Math.min(40, Math.floor(room / 6.5)));
   ctx.textBaseline = 'middle';
   ctx.font = '12.5px system-ui, sans-serif';
-  const texts: Array<{ it: LabelItem; l1: string; l2: string }> = [];
+  const width = (s: string): number => (s ? ctx.measureText(s).width : 0);
+  const texts: Array<{ it: LabelItem; lines: string[]; title: number }> = [];
   const cands: PaperLabel[] = [];
   for (const it of items) {
     const m = peekMeta(it.id);
     if (!m) continue;
-    let l1 = cutTitle(m.title, chars);
-    while (l1.length > 4 && ctx.measureText(l1).width > room) l1 = cutTitle(l1.replace(/…$/, ''), l1.length - 2);
+    let title: string[];
+    if (pitch >= 32) {
+      let c = chars;
+      let two = wrapTitle(m.title, c);
+      while (c > 6 && Math.max(width(two[0]), width(two[1])) > room) two = wrapTitle(m.title, (c -= 2));
+      title = two[1] ? two : [two[0]];
+    } else {
+      let l1 = cutTitle(m.title, chars);
+      while (l1.length > 4 && width(l1) > room) l1 = cutTitle(l1.replace(/…$/, ''), l1.length - 2);
+      title = [l1];
+    }
     const l2 = m.line2.length > chars + 4 ? `${m.line2.slice(0, chars + 3)}…` : m.line2;
-    const tw = Math.min(room, Math.max(ctx.measureText(l1).width, l2 ? ctx.measureText(l2).width : 0));
-    texts.push({ it, l1, l2 });
-    cands.push({ id: texts.length - 1, x: it.x + TEXT_X - 2, y: it.y - 9, w: tw + 4, h: l2 ? 30 : 17, forced: it.forced, rank: it.rank });
+    const lines = l2 && (title.length === 1 || pitch >= 46) ? [...title, l2] : title;
+    const tw = Math.min(room, Math.max(...lines.map(width)));
+    texts.push({ it, lines, title: title.length });
+    cands.push({ id: texts.length - 1, x: it.x + TEXT_X - 2, y: it.y - 9, w: tw + 4, h: [0, 17, 30, 44][lines.length]!, forced: it.forced, rank: it.rank });
   }
   const out: Array<Box & { id: string }> = [];
   ctx.textAlign = 'left';
@@ -558,16 +584,13 @@ export function paintLabels(ctx: CanvasRenderingContext2D, items: readonly Label
     ctx.globalAlpha = t.it.dimmed && !c.forced ? 0.45 : 1;
     ctx.lineWidth = 3;
     ctx.strokeStyle = th.bg;
-    ctx.font = '12.5px system-ui, sans-serif';
-    ctx.strokeText(t.l1, c.x + 2, c.y + 9);
-    ctx.fillStyle = th.text;
-    ctx.fillText(t.l1, c.x + 2, c.y + 9);
-    if (t.l2) {
-      ctx.font = '12px system-ui, sans-serif';
-      ctx.strokeText(t.l2, c.x + 2, c.y + 23);
-      ctx.fillStyle = th.muted;
-      ctx.fillText(t.l2, c.x + 2, c.y + 23);
-    }
+    t.lines.forEach((s, n) => {
+      const isTitle = n < t.title;
+      ctx.font = isTitle ? '12.5px system-ui, sans-serif' : '12px system-ui, sans-serif';
+      ctx.fillStyle = isTitle ? th.text : th.muted;
+      ctx.strokeText(s, c.x + 2, c.y + 9 + 14 * n);
+      ctx.fillText(s, c.x + 2, c.y + 9 + 14 * n);
+    });
     out.push({ id: t.it.id, x: c.x, y: c.y, w: c.w, h: c.h });
   }
   ctx.globalAlpha = 1;

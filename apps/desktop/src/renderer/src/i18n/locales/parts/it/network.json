@@ -450,10 +450,15 @@
       "legend": {
         "strong": "Forte",
         "moderate": "Media",
-        "weak": "Debole · solo attorno al paper in fuoco",
+        "weak": "Debole · solo in fuoco",
         "similar": "Testo simile",
         "cites": "Citazione",
         "linked": "Tuo collegamento"
+      },
+      "legendShort": {
+        "strong": "Forte",
+        "moderate": "Media",
+        "weak": "Debole"
       },
       "linkWith": {
         "strong": "legame forte col selezionato",
@@ -470,19 +475,15 @@
       "title_one": "Collegati per concetti ({{count}})",
       "title_other": "Collegati per concetti ({{count}})",
       "scope": "Nella rete dell'intera libreria",
-      "star": "★ = àncora: concetto raro e centrale in entrambi i paper.",
+      "key": "Numeri: rilevanza del concetto qui · nell'altro paper",
       "pending": "La rete dei paper non è ancora pronta: si calcola aprendo la Mappa.",
       "none": "Nessun legame per concetti (pochi tag in comune).",
-      "strong": "Forte",
-      "moderate": "Media",
-      "weak": "Debole",
       "group": {
         "strong": "Forti",
         "moderate": "Medie",
         "weak": "Deboli · esplorazione"
       },
       "aria": "rilevanza {{here}} qui e {{there}} nell'altro paper",
-      "anchor": "àncora: concetto raro e centrale in entrambi",
       "papers_one": "in {{count}} paper",
       "papers_other": "in {{count}} paper"
     }

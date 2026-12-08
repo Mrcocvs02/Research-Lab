@@ -140,6 +140,14 @@ export function cutTitle(title: string, max: number): string {
   return `${(at >= room * 0.5 ? head.slice(0, at) : head).replace(/[\s,;:.\-–]+$/, '')}…`;
 }
 
+/** The title over two lines of `max` characters, broken at a space (a first word longer than a line is cut with a hyphen); the second line is cut with an ellipsis. */
+export function wrapTitle(title: string, max: number): [string, string] {
+  const s = title.replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return [s, ''];
+  const at = s.lastIndexOf(' ', max);
+  return at > 0 ? [s.slice(0, at), cutTitle(s.slice(at + 1), max)] : [`${s.slice(0, max - 1)}-`, cutTitle(s.slice(max - 1), max)];
+}
+
 /** "Surname year" of the second line of a label (the surname of the first author; either part may be missing). */
 export function byline(authors: readonly string[], year: number | null): string {
   const first = (authors[0] ?? '').trim();

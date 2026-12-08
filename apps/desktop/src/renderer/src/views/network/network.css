@@ -1077,7 +1077,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  overflow-x: hidden;
   overflow-y: auto;
+}
+/* A segmented control fits the narrow column (tighter options), or wraps instead of being cut. */
+.map-ctl .rl-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.map-ctl .rl-seg--sm button.rl-seg__opt {
+  padding: 0 7px;
 }
 .map-blocklist {
   list-style: none;
@@ -1189,6 +1198,22 @@
 }
 .map-legend-sample {
   flex-shrink: 0;
+}
+.map-strip-legend {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small, 13px);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.map-strip-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .map-net-row {
   display: flex;

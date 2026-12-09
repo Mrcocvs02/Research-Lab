@@ -486,7 +486,9 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       // Shift+click on a second paper: the shortest chain of links from the paper in focus; the focus stays.
       const sel = refs.current.selKey;
       if (shift && n && sel && net.nodes.has(sel) && sel !== n.key) {
-        setPathKeys(bfsPath((k) => net.neighbors(k), sel, n.key) ?? []);
+        const p = bfsPath((k) => net.neighbors(k), sel, n.key);
+        setPathKeys(p ?? []);
+        if (p) flyToKeys(p);
         setPinnedGroup(null);
         view.requestDraw();
         return;
@@ -564,13 +566,15 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     else userPinned.current.delete(n.key);
   }
 
-  const flyToGroup = (g: number) => {
-    const pts = (built?.groups.find((x) => x.g === g)?.keys ?? []).map((k) => net.nodes.get(k)).filter((n): n is NetNode => !!n);
+  const flyToGroup = (g: number) => flyToKeys(built?.groups.find((x) => x.g === g)?.keys ?? []);
+  /** Shows a set of papers (a group, a path) whole. */
+  function flyToKeys(keys: readonly string[]) {
+    const pts = keys.map((k) => net.nodes.get(k)).filter((n): n is NetNode => !!n);
     if (pts.length === 0) return;
     const bb = boundsOf(pts.map((n) => n.x), pts.map((n) => n.y), pts.length);
     const { w, h } = view.size.current;
     view.flyTo((bb.minX + bb.maxX) / 2, (bb.minY + bb.maxY) / 2, Math.min(2.5, Math.min(w, h) / Math.max(bb.maxX - bb.minX + 200, bb.maxY - bb.minY + 200, 1)));
-  };
+  }
   const lightGroup = (g: number | null) => {
     hoverGroup.current = g;
     view.requestDraw();

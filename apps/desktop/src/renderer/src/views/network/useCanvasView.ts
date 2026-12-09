@@ -271,6 +271,9 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
     return true;
   }, [requestDraw]);
 
+  /** True while a press is held (a click, a drag or a pan in progress). */
+  const busy = useCallback(() => gesture.current !== null, []);
+
   // What the last press hit: the first click of a double click may select a paper, the detail opens beside the canvas and the view moves,
   // so the second click is resolved against the first (same spot, a short time), not against the moved view.
   const lastPress = useRef<{ sx: number; sy: number; at: number; hit: T | null } | null>(null);
@@ -416,5 +419,5 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
     },
   };
 
-  return { canvas, view, size, requestDraw, fit, centerOn, flyTo, jump, zoom, stop, hooks, handlers, cancelGesture };
+  return { canvas, view, size, requestDraw, fit, centerOn, flyTo, jump, zoom, stop, hooks, handlers, cancelGesture, busy };
 }

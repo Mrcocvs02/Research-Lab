@@ -14,15 +14,16 @@ import { safeText } from '../library/safeText';
 import { reducedMotion } from './camera';
 import { fromOklch, haloSprite, readableColor, readTheme, type MapTheme } from './colors';
 import { communities, groupNames } from './communities';
-import { controlPoint, MAX_CURVED } from './edges';
-import { MAX_NET_NODES, Network, REST, type NetNode, type RawNode } from './forceSim';
+import { controlPoint, MAX_CURVED, quadAt } from './edges';
+import { MAX_NET_NODES, Network, REST, type NetEdge, type NetNode, type RawNode } from './forceSim';
 import { boundsOf, toScreenX, toScreenY } from './geometry';
 import { DocCard, HoverCard, useRestingHover } from './HoverCard';
 import { cutTitle, pickLabels, placeTopicLabels, type Box, type LabelCandidate, type TopicLabelItem } from './labelsLod';
 import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
+import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
 import { pack } from './wholeLayout';
 import { NodeSearch } from './NodeSearch';
-import { rng } from './playful';
+import { bfsPath, rng } from './playful';
 import type { ScopeOptions } from './useScopes';
 import { useCanvasView } from './useCanvasView';
 
@@ -51,6 +52,18 @@ const DRAG_ALPHA = 0.3;
 const radiusOf = (deg: number): number => Math.min(16, 4 + 2.2 * Math.sqrt(deg));
 const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+/** Squared distance from a point to a segment. */
+function segD2(px: number, py: number, x0: number, y0: number, x1: number, y1: number): number {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const l = dx * dx + dy * dy;
+  const u = l > 0 ? clamp(((px - x0) * dx + (py - y0) * dy) / l, 0, 1) : 0;
+  const ex = x0 + u * dx - px;
+  const ey = y0 + u * dy - py;
+  return ex * ex + ey * ey;
+}
+/** How close (px) the pointer must be to an edge to show its card. */
+const EDGE_HIT = 5;
 
 interface Group {
   g: number;
@@ -96,7 +109,16 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const [built, setBuilt] = useState<Built | null>(null);
   const [pinnedGroup, setPinnedGroup] = useState<number | null>(null);
   const [hover, setHover] = useRestingHover<{ key: string }>(80);
+  const [edgeHover, setEdgeHover] = useRestingHover<{ a: string; b: string; x: number; y: number }>(80);
   const hoverKey = useRef<string | null>(null);
+  /** The pair key of the edge under the pointer (its card shows the shared concepts). */
+  const hoverEdge = useRef<string | null>(null);
+  /** The keyboard cursor (arrows move it to the nearest paper that way, Enter focuses it). */
+  const [cursor, setCursor] = useState<string | null>(null);
+  /** Shift+click on a second paper: the shortest chain of links from the paper in focus (null: none asked; [] none found). */
+  const [pathKeys, setPathKeys] = useState<string[] | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const hoverGroup = useRef<number | null>(null);
   const userPinned = useRef(new Set<string>());
   /** Where the dragged paper was and whether it was pinned: Esc during the drag puts it back. */
@@ -105,8 +127,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const theme = useRef<MapTheme | null>(null);
   const shuffle = useRef(rng(7));
   const selKey = selected ? `doc:${selected}` : null;
-  const refs = useRef({ selKey, built, pinnedGroup });
-  refs.current = { selKey, built, pinnedGroup };
+  const refs = useRef({ selKey, built, pinnedGroup, cursor, pathKeys });
+  refs.current = { selKey, built, pinnedGroup, cursor, pathKeys };
 
   // The network of the scope and the titles of the library; a newer request wins.
   useEffect(() => {
@@ -202,6 +224,80 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       .sort((x, y) => score(y) - score(x));
   };
 
+  /** What is lit: a group of the legend, else a path, else the paper in focus and its neighbours, else the hovered paper and its neighbours. */
+  const litState = () => {
+    const b = refs.current.built;
+    const hk = hoverKey.current;
+    const sel = refs.current.selKey;
+    const fk = sel && net.nodes.has(sel) ? sel : null;
+    const lg = hoverGroup.current ?? refs.current.pinnedGroup;
+    const path = lg === null && refs.current.pathKeys && refs.current.pathKeys.length > 1 ? refs.current.pathKeys : null;
+    let lit: Set<string> | null = null;
+    if (lg !== null && b) lit = new Set(b.groups.find((x) => x.g === lg)?.keys ?? []);
+    else if (path) lit = new Set(path);
+    else if (fk) lit = new Set([fk, ...net.neighbors(fk)]);
+    else if (hk) lit = new Set([hk, ...net.neighbors(hk)]);
+    const onPath = new Set<string>();
+    if (path) for (let i = 0; i + 1 < path.length; i++) onPath.add(pairKey(path[i]!, path[i + 1]!));
+    return { lg, fk, hk, lit, path, onPath };
+  };
+  /** Opacity and weight of an edge in the current light. */
+  const edgeLook = (e: NetEdge, st: PaperNetworkEdge['strength'], s: ReturnType<typeof litState>): { alpha: number; bold: boolean } => {
+    const on = (k: string): boolean => !s.lit || s.lit.has(k);
+    const touches = (k: string | null) => k !== null && (e.a === k || e.b === k);
+    let alpha = ALPHA[st];
+    let bold = false;
+    if (s.lg !== null) alpha = on(e.a) && on(e.b) ? alpha : 0.04;
+    else if (s.path) {
+      bold = s.onPath.has(pairKey(e.a, e.b));
+      alpha = bold ? 0.95 : 0.04;
+    } else if (s.fk) {
+      bold = touches(s.fk) || (touches(s.hk) && on(s.hk!));
+      alpha = touches(s.fk) ? 0.9 : bold ? 0.6 : 0.05;
+    } else if (s.hk) {
+      bold = touches(s.hk);
+      alpha = bold ? 0.9 : 0.06;
+    }
+    if (hoverEdge.current === pairKey(e.a, e.b)) return { alpha: Math.max(alpha, 0.9), bold: true };
+    return { alpha, bold };
+  };
+  /** The edge drawn under a screen point (within EDGE_HIT px; faded edges do not count), for its card. */
+  const edgeAt = (px: number, py: number): NetEdge | null => {
+    const v = view.view.current;
+    const { w, h } = view.size.current;
+    const s = litState();
+    const b = refs.current.built;
+    const curved = net.edges.length <= MAX_CURVED;
+    let best: NetEdge | null = null;
+    let bestD = EDGE_HIT * EDGE_HIT;
+    for (const e of net.edges) {
+      const a = net.nodes.get(e.a);
+      const c = net.nodes.get(e.b);
+      if (!a || !c) continue;
+      const ax = toScreenX(v, a.x, w);
+      const ay = toScreenY(v, a.y, h);
+      const bx = toScreenX(v, c.x, w);
+      const by = toScreenY(v, c.y, h);
+      const cp = curved ? controlPoint(ax, ay, bx, by, 0.08) : { x: (ax + bx) / 2, y: (ay + by) / 2 };
+      if (px < Math.min(ax, bx, cp.x) - EDGE_HIT || px > Math.max(ax, bx, cp.x) + EDGE_HIT || py < Math.min(ay, by, cp.y) - EDGE_HIT || py > Math.max(ay, by, cp.y) + EDGE_HIT) continue;
+      if (edgeLook(e, b?.edgeOf.get(pairKey(a.id, c.id))?.strength ?? 'moderate', s).alpha < 0.2) continue;
+      let x0 = ax;
+      let y0 = ay;
+      for (let i = 1; i <= 8; i++) {
+        const x1 = quadAt(ax, cp.x, bx, i / 8);
+        const y1 = quadAt(ay, cp.y, by, i / 8);
+        const d = segD2(px, py, x0, y0, x1, y1);
+        if (d < bestD) {
+          bestD = d;
+          best = e;
+        }
+        x0 = x1;
+        y0 = y1;
+      }
+    }
+    return best;
+  };
+
   const view = useCanvasView<NetNode>({
     anchorOnResize: true,
     liveHover: true,
@@ -213,15 +309,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       const sx = (x: number) => toScreenX(v, x, w);
       const sy = (y: number) => toScreenY(v, y, h);
       const zs = clamp(Math.sqrt(v.k / fitK.current), 0.9, 1.8);
-      const hk = hoverKey.current;
-      const sel = refs.current.selKey;
-      const fk = sel && net.nodes.has(sel) ? sel : null;
-      // What is lit: a group of the legend, else the paper in focus and its neighbours, else the hovered paper and its neighbours.
-      const lg = hoverGroup.current ?? refs.current.pinnedGroup;
-      let lit: Set<string> | null = null;
-      if (lg !== null && b) lit = new Set(b.groups.find((x) => x.g === lg)?.keys ?? []);
-      else if (fk) lit = new Set([fk, ...net.neighbors(fk)]);
-      else if (hk) lit = new Set([hk, ...net.neighbors(hk)]);
+      const ls = litState();
+      const { lg, fk, hk, lit, path } = ls;
       const on = (k: string): boolean => !lit || lit.has(k);
       const curved = net.edges.length <= MAX_CURVED;
       for (const e of net.edges) {
@@ -234,17 +323,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         const by = sy(c.y);
         if ((ax < -40 && bx < -40) || (ay < -40 && by < -40) || (ax > w + 40 && bx > w + 40) || (ay > h + 40 && by > h + 40)) continue;
         const st = b?.edgeOf.get(pairKey(a.id, c.id))?.strength ?? 'moderate';
-        const touches = (k: string | null) => k !== null && (e.a === k || e.b === k);
-        let alpha = ALPHA[st];
-        let bold = false;
-        if (lg !== null) alpha = on(e.a) && on(e.b) ? alpha : 0.04;
-        else if (fk) {
-          bold = touches(fk) || (touches(hk) && on(hk!));
-          alpha = touches(fk) ? 0.9 : bold ? 0.6 : 0.05;
-        } else if (hk) {
-          bold = touches(hk);
-          alpha = bold ? 0.9 : 0.06;
-        }
+        const { alpha, bold } = edgeLook(e, st, ls);
         const ca = colorOf(a, th);
         const cb = colorOf(c, th);
         if (ca === cb) ctx.strokeStyle = ca;
@@ -275,8 +354,10 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         if (sprite) ctx.drawImage(sprite, sx(n.x) - r, sy(n.y) - r, r * 2, r * 2);
       }
       // Nodes; titles are candidates (forced for the focus, the hovered paper and the strongest neighbours of the focus).
-      const forced = new Set<string>([fk, hk].filter((k): k is string => k !== null));
-      if (fk) for (const n of ranked(fk).slice(0, FOCUS_LABELS)) forced.add(n.key);
+      const cur = refs.current.cursor;
+      const forced = new Set<string>([fk, hk, cur].filter((k): k is string => k !== null));
+      if (path) for (const k of path) forced.add(k);
+      else if (fk) for (const n of ranked(fk).slice(0, FOCUS_LABELS)) forced.add(n.key);
       const labels: LabelCandidate[] = [];
       const texts: string[] = [];
       ctx.font = '12px system-ui, sans-serif';
@@ -300,6 +381,16 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           ctx.arc(x, y, r + 4, 0, Math.PI * 2);
           ctx.stroke();
         }
+        if (n.key === cur) {
+          // The keyboard cursor: a dashed ring.
+          ctx.strokeStyle = th.text;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(x, y, r + 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         if (userPinned.current.has(n.key)) {
           // The pin: a dark head ringed by the background at the top right, readable on any group colour.
           ctx.fillStyle = th.text;
@@ -313,7 +404,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         if (!on(n.key)) continue;
         const text = cutTitle(n.label, forced.has(n.key) ? 56 : 30);
         texts.push(text);
-        labels.push({ id: texts.length - 1, x, y: y + r + 10, w: ctx.measureText(text).width + 6, size: forced.has(n.key) ? 1e5 + r : r, forced: n.key === fk || n.key === hk });
+        labels.push({ id: texts.length - 1, x, y: y + r + 10, w: ctx.measureText(text).width + 6, size: forced.has(n.key) ? 1e5 + r : r, forced: n.key === fk || n.key === hk || n.key === cur });
       }
       ctx.globalAlpha = 1;
       ctx.textAlign = 'center';
@@ -373,14 +464,18 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       }
       return best;
     },
-    onHover(n) {
+    onHover(n, px, py) {
       const key = n?.key ?? null;
-      if (key === hoverKey.current) return;
+      const e = n || view.busy() ? null : edgeAt(px, py);
+      const ek = e ? pairKey(e.a, e.b) : null;
+      if (key === hoverKey.current && ek === hoverEdge.current) return;
       hoverKey.current = key;
+      hoverEdge.current = ek;
       setHover(n ? { key: n.key } : null);
+      setEdgeHover(e ? { a: e.a, b: e.b, x: px, y: py } : null);
       view.requestDraw();
     },
-    onClick(n, _shift, _mod, alt) {
+    onClick(n, shift, _mod, alt) {
       // Alt+click pins a paper where it is, or lets a pinned one go back among its neighbours (D-603); it selects nothing.
       if (alt && n) {
         setPin(n, !n.fixed);
@@ -388,7 +483,17 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         view.requestDraw();
         return;
       }
+      // Shift+click on a second paper: the shortest chain of links from the paper in focus; the focus stays.
+      const sel = refs.current.selKey;
+      if (shift && n && sel && net.nodes.has(sel) && sel !== n.key) {
+        setPathKeys(bfsPath((k) => net.neighbors(k), sel, n.key) ?? []);
+        setPinnedGroup(null);
+        view.requestDraw();
+        return;
+      }
+      setPathKeys(null);
       setPinnedGroup(null);
+      setCursor(n?.key ?? null);
       onSelect(n ? n.id : null);
       view.requestDraw();
     },
@@ -433,7 +538,9 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   });
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => view.requestDraw(), [selected, pinnedGroup]);
+  useEffect(() => view.requestDraw(), [selected, pinnedGroup, cursor, pathKeys]);
+  // A path starts at the paper in focus: another focus (or none) drops it.
+  useEffect(() => setPathKeys(null), [selected]);
 
   function setPin(n: NetNode, on: boolean) {
     n.fixed = on;
@@ -461,15 +568,68 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     pack(net, loners);
     fit(!reducedMotion());
   };
+  const describe = (n: NetNode): string => {
+    const g = built?.groups.find((x) => x.g === built.groupOf.get(n.id));
+    return t('network.whole.announce', { title: n.label, links: net.neighbors(n.key).length, group: g?.names[0] ?? t('network.whole.others') });
+  };
+  /** Keyboard (D-605): arrows go to the nearest paper that way (the view pans when there is none), Enter focuses it and on the
+   * paper in focus opens its links, P pins or unpins, Esc lets go of a drag, then a path, a group, the focus, the cursor. */
   const onKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
-    if (e.key === 'Escape' && view.cancelGesture()) return e.preventDefault();
-    if (e.key === 'Escape' && (pinnedGroup !== null || selected)) {
-      e.preventDefault();
-      if (pinnedGroup !== null) setPinnedGroup(null);
-      else onSelect(null);
-      return;
+    const a = mapAction(e);
+    if (!a) return view.handlers.onKeyDown(e);
+    const n = cursor ? net.nodes.get(cursor) : selKey ? net.nodes.get(selKey) : undefined;
+    switch (a.type) {
+      case 'move': {
+        const v = view.view.current;
+        const { w, h } = view.size.current;
+        const list = [...net.nodes.values()];
+        const xs = list.map((m) => toScreenX(v, m.x, w));
+        const ys = list.map((m) => toScreenY(v, m.y, h));
+        const inView = list.map((_, i) => i).filter((i) => xs[i]! >= 0 && ys[i]! >= 0 && xs[i]! <= w && ys[i]! <= h);
+        const from = n ? list.indexOf(n) : -1;
+        const next = from < 0 ? firstNode(xs, ys, inView) : nearestInDirection(xs, ys, from, a.dir, inView);
+        if (next < 0) return view.handlers.onKeyDown(e);
+        setCursor(list[next]!.key);
+        setAnnounce(describe(list[next]!));
+        break;
+      }
+      case 'open':
+        if (!n) return;
+        if (n.key === selKey) onVicinity(n.id, n.label);
+        else {
+          setPathKeys(null);
+          setPinnedGroup(null);
+          setCursor(n.key);
+          onSelect(n.id);
+        }
+        break;
+      case 'pin':
+        if (!n) return;
+        setPin(n, !n.fixed);
+        net.warmAround(n.key, DRAG_ALPHA);
+        view.requestDraw();
+        break;
+      case 'zoom':
+        view.zoom(a.factor);
+        break;
+      case 'fit':
+        fit(true);
+        break;
+      case 'search':
+        searchRef.current?.focus();
+        break;
+      case 'escape':
+        if (view.cancelGesture()) break;
+        if (pathKeys) setPathKeys(null);
+        else if (pinnedGroup !== null) setPinnedGroup(null);
+        else if (selected) onSelect(null);
+        else if (cursor) setCursor(null);
+        else return view.handlers.onKeyDown(e);
+        break;
+      default:
+        return;
     }
-    view.handlers.onKeyDown(e);
+    e.preventDefault();
   };
 
   // The card: beside the paper, on the side away from its neighbours; never for the paper in focus (its panel is open).
@@ -520,6 +680,23 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     );
   })();
 
+  const edgeCard = (() => {
+    if (!edgeHover || hovered || !built) return null;
+    const a = net.nodes.get(edgeHover.a);
+    const c = net.nodes.get(edgeHover.b);
+    const link = a && c ? built.edgeOf.get(pairKey(a.id, c.id)) : undefined;
+    if (!a || !c || !link) return null;
+    const { w, h } = view.size.current;
+    return (
+      <HoverCard x={edgeHover.x} y={edgeHover.y} width={w} height={h} testId="whole-edge-card">
+        <strong className="hc-title">{safeText(cutTitle(a.label, 70))}</strong>
+        <span className="hc-line">↔ {safeText(cutTitle(c.label, 70))}</span>
+        <span className="hc-line hint">{t(`network.blocks.legendShort.${link.strength}`)}</span>
+        {link.reasons.length > 0 && <span className="hc-line">{t('network.whole.shared', { list: safeText(link.reasons.slice(0, 6).map((x) => (x.anchor ? `${x.name} ★` : x.name)).join(', ')) })}</span>}
+      </HoverCard>
+    );
+  })();
+
   const edgesShown = net.edges.length;
   const empty = res !== null && !loading && res.edges.length === 0 && res.isolated.length === 0;
   const lit = hover ? null : pinnedGroup;
@@ -539,6 +716,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           </select>
         </label>
         <NodeSearch
+          ref={searchRef}
           testId="whole-search"
           label={t('network.whole.search')}
           placeholder={t('network.whole.searchPlaceholder')}
@@ -550,6 +728,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
             const n = net.nodes.get(it.id);
             if (!n) return;
             view.flyTo(n.x, n.y, Math.max(view.view.current.k, fitK.current * 1.6));
+            setCursor(n.key);
             onSelect(n.id);
             view.canvas.current?.focus();
           }}
@@ -603,6 +782,14 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           {...view.handlers}
           onKeyDown={onKeyDown}
         />
+        <span className="visually-hidden" aria-live="polite" data-testid="whole-announce">
+          {announce}
+        </span>
+        {pathKeys && (
+          <Pill testId="whole-path" onClose={() => setPathKeys(null)}>
+            {pathKeys.length > 1 ? t('network.whole.path', { count: pathKeys.length - 1 }) : t('network.whole.noPath')}
+          </Pill>
+        )}
         {loading && <Pill testId="whole-loading">{t('network.whole.computing')}</Pill>}
         {!loading && res?.mode === 'text' && <Pill testId="whole-text-mode">{t('network.whole.textMode')}</Pill>}
         {!loading && built && built.total > MAX_NET_NODES && <Pill testId="whole-capped">{t('network.whole.capped', { shown: MAX_NET_NODES, total: built.total })}</Pill>}
@@ -654,6 +841,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           </div>
         )}
         {card}
+        {edgeCard}
       </div>
     </div>
   );

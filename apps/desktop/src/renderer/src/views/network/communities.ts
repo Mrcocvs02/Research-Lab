@@ -1,5 +1,5 @@
 /**
- * Groups of the whole paper network (D-600): Louvain (local moving, then aggregation, repeated) on the weighted edges,
+ * Groups of the whole paper network (D-600, D-620): Louvain with a resolution (local moving, then aggregation, repeated) on the weighted edges,
  * deterministic (fixed order, ties to the lower group). Each group is named by the shared concepts that hold it together.
  */
 export interface WEdge {
@@ -11,7 +11,7 @@ export interface WEdge {
 type Adj = Array<Map<number, number>>;
 
 /** One local-moving phase: every node joins the neighbouring group with the best modularity gain, until nothing moves. */
-function moveNodes(adj: Adj, k: Float64Array, m2: number): Int32Array {
+function moveNodes(adj: Adj, k: Float64Array, m2: number, gamma: number): Int32Array {
   const n = adj.length;
   const comm = Int32Array.from({ length: n }, (_, i) => i);
   const tot = Float64Array.from(k);
@@ -22,7 +22,7 @@ function moveNodes(adj: Adj, k: Float64Array, m2: number): Int32Array {
       const links = new Map<number, number>();
       for (const [j, w] of adj[i]!) if (j !== i) links.set(comm[j]!, (links.get(comm[j]!) ?? 0) + w);
       tot[ci]! -= k[i]!;
-      const gain = (c: number): number => (links.get(c) ?? 0) - (tot[c]! * k[i]!) / m2;
+      const gain = (c: number): number => (links.get(c) ?? 0) - (gamma * tot[c]! * k[i]!) / m2;
       let best = ci;
       let bestGain = gain(ci);
       for (const c of [...links.keys()].sort((x, y) => x - y)) {
@@ -44,7 +44,11 @@ function moveNodes(adj: Adj, k: Float64Array, m2: number): Int32Array {
 }
 
 /** Group of each id (0 = the largest group; ties by first id). Ids without edges are groups of one. */
-export function communities(ids: readonly string[], edges: readonly WEdge[]): Map<string, number> {
+/**
+ * `gamma` is the resolution: 1 is plain modularity, higher values give smaller, tighter groups (a pair of papers that share a
+ * topic is not swallowed by a big neighbouring group). Nothing is assigned by hand: the groups come from the edges alone.
+ */
+export function communities(ids: readonly string[], edges: readonly WEdge[], gamma = 1): Map<string, number> {
   const order = [...new Set(ids)].sort();
   const at = new Map(order.map((id, i) => [id, i]));
   let adj: Adj = order.map(() => new Map());
@@ -60,7 +64,7 @@ export function communities(ids: readonly string[], edges: readonly WEdge[]): Ma
     const k = Float64Array.from(adj, (m) => [...m.values()].reduce((s, w) => s + w, 0));
     const m2 = k.reduce((s, x) => s + x, 0);
     if (m2 === 0) break;
-    const comm = moveNodes(adj, k, m2);
+    const comm = moveNodes(adj, k, m2, gamma);
     const renum = new Map<number, number>();
     for (const c of comm) if (!renum.has(c)) renum.set(c, renum.size);
     if (renum.size === adj.length) break;
@@ -74,30 +78,6 @@ export function communities(ids: readonly string[], edges: readonly WEdge[]): Ma
       }
     });
     adj = next;
-  }
-  // Refinement: every paper ends in the group it has the most direct weight to (never in a group it is not linked to, D-602).
-  const direct: Adj = order.map(() => new Map());
-  for (const e of edges) {
-    const i = at.get(e.a);
-    const j = at.get(e.b);
-    if (i === undefined || j === undefined || i === j || !(e.w > 0)) continue;
-    direct[i]!.set(j, (direct[i]!.get(j) ?? 0) + e.w);
-    direct[j]!.set(i, (direct[j]!.get(i) ?? 0) + e.w);
-  }
-  for (let pass = 0; pass < 20; pass++) {
-    let moved = false;
-    for (let i = 0; i < order.length; i++) {
-      const to = new Map<number, number>();
-      for (const [j, w] of direct[i]!) to.set(label[j]!, (to.get(label[j]!) ?? 0) + w);
-      let best = label[i]!;
-      let bestW = to.get(best) ?? 0;
-      for (const [c, w] of [...to].sort((x, y) => x[0] - y[0])) if (w > bestW + 1e-12) [best, bestW] = [c, w];
-      if (best !== label[i]) {
-        label[i] = best;
-        moved = true;
-      }
-    }
-    if (!moved) break;
   }
   const members = new Map<number, number[]>();
   label.forEach((c, i) => (members.get(c) ?? members.set(c, []).get(c)!).push(i));

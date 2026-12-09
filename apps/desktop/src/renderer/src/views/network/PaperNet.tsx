@@ -8,6 +8,7 @@ import { useChangeVersion } from '../../lib/events';
 import { rl } from '../../lib/rl';
 import { isDarkTheme } from '../../lib/theme';
 import { useLocalFlag } from '../../lib/useLocalFlag';
+import { useLocalChoice } from '../../lib/useLocalString';
 import { useApp } from '../../state/app-context';
 import { safeText } from '../library/safeText';
 import { reducedMotion } from './camera';
@@ -34,12 +35,14 @@ interface Props {
   onVicinity(docId: string, label: string): void;
 }
 
-/** A group needs this many papers to get a colour and a name; smaller ones are "Other". */
-const MIN_GROUP = 3;
+/** A group needs this many papers to get a colour and a name; single papers are "Other". */
+const MIN_GROUP = 2;
 const WIDTH: Record<PaperNetworkEdge['strength'], number> = { strong: 2.2, moderate: 1.2, weak: 1 };
 const ALPHA: Record<PaperNetworkEdge['strength'], number> = { strong: 0.55, moderate: 0.35, weak: 0.25 };
-/** Weight of an edge in the grouping. */
-const GROUP_WEIGHT: Record<PaperNetworkEdge['strength'], number> = { strong: 1, moderate: 0.6, weak: 0.25 };
+/** Resolution of the grouping for each level of detail (D-620). */
+const DETAILS = ['broad', 'medium', 'fine'] as const;
+type Detail = (typeof DETAILS)[number];
+const RESOLUTION: Record<Detail, number> = { broad: 1.5, medium: 3, fine: 5 };
 /** Labels kept for the neighbours of the paper in focus (the strongest first). */
 const FOCUS_LABELS = 12;
 const CARD_W = 300;
@@ -87,6 +90,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const [error, setError] = useState<unknown>(null);
   const [showWeak, setShowWeak] = useLocalFlag('rl.whole.weak', false);
   const [showIsolated, setShowIsolated] = useLocalFlag('rl.whole.isolated', true);
+  const [detail, setDetail] = useLocalChoice<Detail>('rl.whole.detail', DETAILS, 'medium');
   const [built, setBuilt] = useState<Built | null>(null);
   const [pinnedGroup, setPinnedGroup] = useState<number | null>(null);
   const [hover, setHover] = useRestingHover<{ key: string }>(80);
@@ -134,8 +138,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   useEffect(() => {
     if (!res) return;
     const ids = [...new Set([...res.edges.flatMap((e) => [e.source, e.target]), ...res.isolated])];
-    // Every edge counts, weighted by its strength (weak ones too: they often hold a paper to its real field, D-602).
-    const groupOf = communities(ids, res.edges.map((e) => ({ a: e.source, b: e.target, w: GROUP_WEIGHT[e.strength] })));
+    // The groups come from the edges alone, weighted by their score; the detail only sets the resolution (D-620).
+    const groupOf = communities(ids, res.edges.map((e) => ({ a: e.source, b: e.target, w: e.score })), RESOLUTION[detail]);
     const names = groupNames(groupOf, res.edges.filter((e) => e.strength !== 'weak'));
     const shown = res.edges.filter((e) => showWeak || e.strength !== 'weak');
     const deg = new Map<string, number>();
@@ -175,7 +179,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     if (!same) fit(false);
     view.requestDraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [res, titles, showWeak, showIsolated]);
+  }, [res, titles, showWeak, showIsolated, detail]);
 
   const colorOf = (n: NetNode, th: MapTheme): string => {
     const g = refs.current.built?.groupOf.get(n.id);
@@ -516,11 +520,21 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
             view.canvas.current?.focus();
           }}
         />
-        <ChipPop label={t('network.whole.show')} testId="whole-show" count={(showWeak ? 1 : 0) + (showIsolated ? 0 : 1)} width={300}>
+        <ChipPop label={t('network.whole.show')} testId="whole-show" count={(showWeak ? 1 : 0) + (showIsolated ? 0 : 1) + (detail === 'medium' ? 0 : 1)} width={300}>
           <div className="net-pop-body">
             <label className="net-field net-pop-row">
               <input type="checkbox" checked={showWeak} onChange={(e) => setShowWeak(e.target.checked)} data-testid="whole-weak" />
               <span>{t('network.whole.weak')}</span>
+            </label>
+            <label className="net-field net-pop-row">
+              <span>{t('network.whole.detail')}</span>
+              <select value={detail} onChange={(e) => setDetail(e.target.value as Detail)} data-testid="whole-detail">
+                {DETAILS.map((d) => (
+                  <option key={d} value={d}>
+                    {t(`network.whole.details.${d}`)}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="net-field net-pop-row">
               <input type="checkbox" checked={showIsolated} onChange={(e) => setShowIsolated(e.target.checked)} data-testid="whole-isolated" />

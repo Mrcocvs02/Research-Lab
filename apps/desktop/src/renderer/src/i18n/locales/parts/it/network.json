@@ -516,10 +516,16 @@
       "countOf": "{{papers}} paper con concetti su {{total}} · {{edges}} collegamenti · {{groups}} gruppi",
       "groupsTitle_one": "{{count}} gruppo",
       "groupsTitle_other": "{{count}} gruppi",
-      "others": "Altri (gruppi di 1-2 paper)",
+      "others": "Altri (paper senza un gruppo)",
       "linkedTo": "Legato a «{{title}}»: {{strength}}",
       "keyConcepts": "Concetti chiave: {{list}}",
-      "nearest": "più vicino: {{title}}"
+      "nearest": "più vicino: {{title}}",
+      "detail": "Dettaglio dei gruppi",
+      "details": {
+        "broad": "Ampi",
+        "medium": "Medi",
+        "fine": "Fini"
+      }
     }
   }
 }

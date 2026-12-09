@@ -516,10 +516,16 @@
       "countOf": "{{papers}} papers with concepts of {{total}} · {{edges}} links · {{groups}} groups",
       "groupsTitle_one": "{{count}} group",
       "groupsTitle_other": "{{count}} groups",
-      "others": "Other (groups of 1-2 papers)",
+      "others": "Other (papers without a group)",
       "linkedTo": "Linked to “{{title}}”: {{strength}}",
       "keyConcepts": "Key concepts: {{list}}",
-      "nearest": "nearest: {{title}}"
+      "nearest": "nearest: {{title}}",
+      "detail": "Group detail",
+      "details": {
+        "broad": "Broad",
+        "medium": "Medium",
+        "fine": "Fine"
+      }
     }
   }
 }

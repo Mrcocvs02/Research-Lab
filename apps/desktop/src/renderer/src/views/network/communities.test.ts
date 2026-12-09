@@ -25,6 +25,14 @@ describe('communities', () => {
     expect([...two].sort()).toEqual([...one].sort());
   });
 
+  it('puts a paper in the group it has the most direct weight to, not where its partner went', () => {
+    // q is tied strongly to p only; p leans on group A, q leans (in total) on group B.
+    const edges = [...clique('a', 4), ...clique('b', 4), { a: 'p', b: 'q', w: 1 }, { a: 'p', b: 'a0', w: 0.6 }, { a: 'p', b: 'a1', w: 0.6 }, { a: 'p', b: 'a2', w: 0.6 }, { a: 'q', b: 'b0', w: 0.6 }, { a: 'q', b: 'b1', w: 0.25 }, { a: 'q', b: 'b2', w: 0.25 }];
+    const g = communities(edges.flatMap((e) => [e.a, e.b]), edges);
+    expect(g.get('p')).toBe(g.get('a0'));
+    expect(g.get('q')).toBe(g.get('b0'));
+  });
+
   it('copes with no edges', () => {
     expect([...communities(['x', 'y'], []).values()].sort()).toEqual([0, 1]);
   });

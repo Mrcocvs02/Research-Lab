@@ -38,6 +38,8 @@ interface Props {
 const MIN_GROUP = 3;
 const WIDTH: Record<PaperNetworkEdge['strength'], number> = { strong: 2.2, moderate: 1.2, weak: 1 };
 const ALPHA: Record<PaperNetworkEdge['strength'], number> = { strong: 0.55, moderate: 0.35, weak: 0.25 };
+/** Weight of an edge in the grouping. */
+const GROUP_WEIGHT: Record<PaperNetworkEdge['strength'], number> = { strong: 1, moderate: 0.6, weak: 0.25 };
 /** Labels kept for the neighbours of the paper in focus (the strongest first). */
 const FOCUS_LABELS = 12;
 const CARD_W = 300;
@@ -131,10 +133,10 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   // Groups from the strong and moderate edges (the same whatever is shown), then the nodes and edges that are shown.
   useEffect(() => {
     if (!res) return;
-    const firm = res.edges.filter((e) => e.strength !== 'weak');
     const ids = [...new Set([...res.edges.flatMap((e) => [e.source, e.target]), ...res.isolated])];
-    const groupOf = communities(ids, firm.map((e) => ({ a: e.source, b: e.target, w: e.displayWeight })));
-    const names = groupNames(groupOf, firm);
+    // Every edge counts, weighted by its strength (weak ones too: they often hold a paper to its real field, D-602).
+    const groupOf = communities(ids, res.edges.map((e) => ({ a: e.source, b: e.target, w: GROUP_WEIGHT[e.strength] })));
+    const names = groupNames(groupOf, res.edges.filter((e) => e.strength !== 'weak'));
     const shown = res.edges.filter((e) => showWeak || e.strength !== 'weak');
     const deg = new Map<string, number>();
     for (const e of shown) for (const id of [e.source, e.target]) deg.set(id, (deg.get(id) ?? 0) + 1);

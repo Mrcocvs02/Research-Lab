@@ -75,6 +75,30 @@ export function communities(ids: readonly string[], edges: readonly WEdge[]): Ma
     });
     adj = next;
   }
+  // Refinement: every paper ends in the group it has the most direct weight to (never in a group it is not linked to, D-602).
+  const direct: Adj = order.map(() => new Map());
+  for (const e of edges) {
+    const i = at.get(e.a);
+    const j = at.get(e.b);
+    if (i === undefined || j === undefined || i === j || !(e.w > 0)) continue;
+    direct[i]!.set(j, (direct[i]!.get(j) ?? 0) + e.w);
+    direct[j]!.set(i, (direct[j]!.get(i) ?? 0) + e.w);
+  }
+  for (let pass = 0; pass < 20; pass++) {
+    let moved = false;
+    for (let i = 0; i < order.length; i++) {
+      const to = new Map<number, number>();
+      for (const [j, w] of direct[i]!) to.set(label[j]!, (to.get(label[j]!) ?? 0) + w);
+      let best = label[i]!;
+      let bestW = to.get(best) ?? 0;
+      for (const [c, w] of [...to].sort((x, y) => x[0] - y[0])) if (w > bestW + 1e-12) [best, bestW] = [c, w];
+      if (best !== label[i]) {
+        label[i] = best;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
   const members = new Map<number, number[]>();
   label.forEach((c, i) => (members.get(c) ?? members.set(c, []).get(c)!).push(i));
   const ranked = [...members.values()].sort((x, y) => y.length - x.length || x[0]! - y[0]!);

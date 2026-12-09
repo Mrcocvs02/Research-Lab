@@ -38,7 +38,7 @@
       "MacroAreas": 16,
       "MapViews": 16,
       "NetworkReasons": 16,
-      "PaperNet": 16,
+      "PaperNet": 20,
       "TagWeight": 16,
       "AnnotationImport": 16
     }

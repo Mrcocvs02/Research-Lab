@@ -1280,3 +1280,27 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.whole-groups-box > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.whole-group.is-on .whole-group-name,
+.whole-group[aria-pressed='true'] .whole-group-name {
+  font-weight: 600;
+}
+.whole-group .whole-group-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.whole-swatch {
+  display: inline-block;
+  vertical-align: middle;
+}
+.whole-swatch--other {
+  background: #9a9da6;
+}
+.whole-link {
+  font-weight: 600;
+}

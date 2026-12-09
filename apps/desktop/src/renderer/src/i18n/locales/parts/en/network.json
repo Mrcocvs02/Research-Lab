@@ -508,11 +508,18 @@
       "unnamed": "Unnamed group",
       "isolatedCount_one": "{{count}} paper without links",
       "isolatedCount_other": "{{count}} papers without links",
-      "hint": "Click: details · double click: its links · drag to pin",
+      "hint": "Click: hold the paper and its neighbours · Esc: release · double click: its links · drag to pin",
       "label": "Whole paper network",
       "cardGroup": "Group: {{name}}",
       "cardLinks_one": "Linked to {{count}} paper",
-      "cardLinks_other": "Linked to {{count}} papers"
+      "cardLinks_other": "Linked to {{count}} papers",
+      "countOf": "{{papers}} papers with concepts of {{total}} · {{edges}} links · {{groups}} groups",
+      "groupsTitle_one": "{{count}} group",
+      "groupsTitle_other": "{{count}} groups",
+      "others": "Other (groups of 1-2 papers)",
+      "linkedTo": "Linked to “{{title}}”: {{strength}}",
+      "keyConcepts": "Key concepts: {{list}}",
+      "nearest": "nearest: {{title}}"
     }
   }
 }

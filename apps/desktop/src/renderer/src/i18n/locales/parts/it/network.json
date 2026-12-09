@@ -508,11 +508,18 @@
       "unnamed": "Gruppo senza nome",
       "isolatedCount_one": "{{count}} paper senza collegamenti",
       "isolatedCount_other": "{{count}} paper senza collegamenti",
-      "hint": "Clic: dettagli · doppio clic: i suoi collegamenti · trascina per fissare",
+      "hint": "Clic: fissa il paper e i suoi vicini · Esc: libera · doppio clic: i suoi collegamenti · trascina per fissare",
       "label": "Rete completa dei paper",
       "cardGroup": "Gruppo: {{name}}",
       "cardLinks_one": "Collegato a {{count}} paper",
-      "cardLinks_other": "Collegato a {{count}} paper"
+      "cardLinks_other": "Collegato a {{count}} paper",
+      "countOf": "{{papers}} paper con concetti su {{total}} · {{edges}} collegamenti · {{groups}} gruppi",
+      "groupsTitle_one": "{{count}} gruppo",
+      "groupsTitle_other": "{{count}} gruppi",
+      "others": "Altri (gruppi di 1-2 paper)",
+      "linkedTo": "Legato a «{{title}}»: {{strength}}",
+      "keyConcepts": "Concetti chiave: {{list}}",
+      "nearest": "più vicino: {{title}}"
     }
   }
 }

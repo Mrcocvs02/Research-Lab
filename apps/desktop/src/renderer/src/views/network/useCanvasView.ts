@@ -24,6 +24,10 @@ export interface CanvasOptions<T> {
   maxFit?(): number;
   /** One simulation step per frame; return true while more steps are needed. */
   tick?(): boolean;
+  /** A resize (a side panel opening) keeps the world under the top-left corner where it is instead of fitting again. */
+  anchorOnResize?: boolean;
+  /** While the camera moves (wheel zoom, flight, inertia) the hover is checked again under the still pointer. */
+  liveHover?: boolean;
   /** Dragging a hit (a node) instead of the background: return true to take the drag. */
   dragStart?(hit: T, wx: number, wy: number): boolean;
   dragMove?(hit: T, wx: number, wy: number): void;
@@ -94,6 +98,8 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
   const gesture = useRef<Gesture<T> | null>(null);
   /** Direction of the edge scroll of a drag in progress (px per frame), or null. */
   const edge = useRef<{ dx: number; dy: number } | null>(null);
+  /** Last pointer position over the canvas (null when outside): the hover is checked again while the camera moves under it. */
+  const pointer = useRef<{ sx: number; sy: number } | null>(null);
 
   const frame = useCallback((now: number) => {
     raf.current = 0;
@@ -105,7 +111,11 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
     const dt = last.current === 0 ? 16.7 : Math.min(now - last.current, 50);
     last.current = now;
     const m = motion.current;
-    if (active(m)) view.current = stepMotion(m, view.current, dt, w, h);
+    if (active(m)) {
+      view.current = stepMotion(m, view.current, dt, w, h);
+      const p = pointer.current;
+      if (p && o.current.liveHover && !gesture.current) o.current.onHover(o.current.hit(p.sx, p.sy, view.current, w, h), p.sx, p.sy);
+    }
     let more = o.current.tick?.() ?? false;
     const es = edge.current;
     const g = gesture.current;
@@ -210,10 +220,15 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
       const w = Math.round(r.width);
       const h = Math.round(r.height);
       if (w === size.current.w && h === size.current.h && dpr === size.current.dpr) return;
+      const old = size.current;
       size.current = { w, h, dpr };
       el.width = Math.max(1, Math.round(w * dpr));
       el.height = Math.max(1, Math.round(h * dpr));
-      if (!fitted.current || view.current === fitAt.current || motion.current.flight?.to === fitAt.current) {
+      if (o.current.anchorOnResize && fitted.current && old.w > 0 && old.h > 0 && !motion.current.flight) {
+        const v = view.current;
+        view.current = { ...v, cx: v.cx + (w - old.w) / (2 * v.k), cy: v.cy + (h - old.h) / (2 * v.k) };
+        requestDraw();
+      } else if (!fitted.current || view.current === fitAt.current || motion.current.flight?.to === fitAt.current) {
         stop();
         fit();
       } else requestDraw();
@@ -313,6 +328,7 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
         }
         return;
       }
+      pointer.current = { sx, sy };
       o.current.onHover(o.current.hit(sx, sy, view.current, w, h), sx, sy);
     },
     onPointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -342,6 +358,7 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
       edge.current = null;
     },
     onPointerLeave() {
+      pointer.current = null;
       if (!gesture.current) o.current.onHover(null, 0, 0);
     },
     onDoubleClick(e: React.MouseEvent<HTMLCanvasElement>) {

@@ -79,7 +79,9 @@ test.describe('whole network on the real library copy', () => {
     expect(Math.hypot(f1.x - far.x, f1.y - far.y)).toBeLessThan(0.5);
     await expect(c).toHaveAttribute('data-focus', '');
 
-    // The legend holds a group lit.
+    // The legend holds a group lit (with many groups its list starts folded).
+    const fold = w.locator('.whole-groups-box');
+    if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
     const g = w.getByTestId('whole-group').first();
     await g.click();
     await expect(g).toHaveAttribute('aria-pressed', 'true');

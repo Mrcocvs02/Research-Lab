@@ -286,6 +286,11 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
   const handlers = {
     onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
       if (e.button !== 0) return;
+      // Shift+press would extend the page's text selection over everything up to the canvas: keep the press for the canvas.
+      if (e.shiftKey) {
+        e.preventDefault();
+        e.currentTarget.focus({ preventScroll: true });
+      }
       const { sx, sy } = local(e);
       const { w, h } = size.current;
       stop();

@@ -105,3 +105,18 @@ describe('detection on a truncated log file', () => {
     expect((await store.readLogReport()).entries).toHaveLength(4);
   });
 });
+
+describe('a log line too long to read marks its change partial (D-621)', () => {
+  it('flags the change whose line was skipped, keeps the others readable', async () => {
+    const month = '2026-03';
+    await mkdir(path.dirname(logPath(month)), { recursive: true });
+    const big = line('2026-03-01T00:00:02.000Z', 'chg-big', { summary: 'Huge', before: { tags: ['x'.repeat(5000)] } });
+    await writeFile(logPath(month), line('2026-03-01T00:00:01.000Z', 'chg-small') + big + line('2026-03-01T00:00:03.000Z', 'chg-after'));
+    const store = createLibraryStore({ rootPath: root, deviceId: 'dev-1', maxLogLineBytes: 2000 });
+    await store.init();
+    const report = await store.readLogReport();
+    expect([...report.partialChangeIds]).toEqual(['chg-big']);
+    expect(report.entries.map((e) => (e.type === 'change' ? e.changeId : ''))).toEqual(['chg-small', 'chg-after']);
+    expect(store.issues().map((i) => i.code)).toContain('LOG_LINES_SKIPPED');
+  });
+});

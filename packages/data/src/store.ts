@@ -58,6 +58,8 @@ export interface LibraryStoreOptions {
   logger?: Logger;
   /** Bytes of a log file read from its end (default `MAX_LOG_READ_BYTES`); tests lower it. */
   maxLogReadBytes?: number;
+  /** Longest log line read (default `MAX_LOG_LINE_BYTES`); tests lower it. */
+  maxLogLineBytes?: number;
   atomic?: AtomicWriteOptions;
   retry?: RetryOptions;
 }
@@ -66,8 +68,9 @@ export interface LibraryStoreOptions {
 export const MAX_DATA_FILE_BYTES = 32 * 1024 * 1024;
 /** A change-log file is read from its end up to this many bytes; older lines are left unread (reported as an issue). */
 export const MAX_LOG_READ_BYTES = 32 * 1024 * 1024;
-/** One log line longer than this is skipped. */
-export const MAX_LOG_LINE_BYTES = 1024 * 1024;
+/** One log line longer than this is skipped, and its change is marked partial so it cannot be undone. As large as the read window: a
+ * whole-taxonomy change easily passes 1 MiB, and a skipped line once left a half-undone change (D-621). */
+export const MAX_LOG_LINE_BYTES = MAX_LOG_READ_BYTES;
 
 /** A data file that could not be read; the rest of the library still loads. */
 export interface LoadIssue {
@@ -751,12 +754,13 @@ class FileStore implements FileLibraryStore {
               } catch {
                 invalid++; // a torn line must not hide the rest
               }
-            }),
+            }, this.options.maxLogLineBytes),
           this.retry,
         );
         entries.push(...fromFile);
         invalid += res.skipped;
         truncated = res.truncated;
+        for (const id of res.skippedChangeIds) partialChangeIds.add(id);
       } catch (e) {
         this.noteIssue(`log/${name}`, e);
         continue;
@@ -825,9 +829,15 @@ function possiblyPartial(entries: readonly LogEntry[]): Set<string> {
 
 /**
  * Reads a log file line by line without holding it whole: at most `maxBytes` from its end (a partial first
- * line is dropped), and a line over `MAX_LOG_LINE_BYTES` is skipped. Returns how many lines were skipped.
+ * line is dropped), and a line over `maxLineBytes` is skipped. Returns how many lines were skipped and the change ids found
+ * at their start.
  */
-async function readLogLines(file: string, maxBytes: number, onLine: (line: string) => void): Promise<{ skipped: number; truncated: boolean }> {
+async function readLogLines(
+  file: string,
+  maxBytes: number,
+  onLine: (line: string) => void,
+  maxLineBytes = MAX_LOG_LINE_BYTES,
+): Promise<{ skipped: number; truncated: boolean; skippedChangeIds: string[] }> {
   const handle = await open(file, 'r');
   try {
     const size = (await handle.stat()).size;
@@ -839,6 +849,13 @@ async function readLogLines(file: string, maxBytes: number, onLine: (line: strin
     let carry = '';
     let skipping = truncated; // the first line of a tail read is cut in the middle
     let skipped = 0;
+    const skippedChangeIds: string[] = [];
+    // The change id sits near the start of a line (JSON.stringify keeps the schema's key order).
+    const skip = (head: string) => {
+      skipped++;
+      const id = /"changeId":"([^"]+)"/.exec(head.slice(0, 4096))?.[1];
+      if (id) skippedChangeIds.push(id);
+    };
     const feed = (text: string) => {
       let from = 0;
       for (;;) {
@@ -846,15 +863,15 @@ async function readLogLines(file: string, maxBytes: number, onLine: (line: strin
         if (nl === -1) break;
         const piece = text.slice(from, nl);
         if (skipping) skipping = false;
-        else if (carry.length + piece.length > MAX_LOG_LINE_BYTES) skipped++;
+        else if (carry.length + piece.length > maxLineBytes) skip(carry + piece.slice(0, 4096));
         else onLine(carry + piece);
         carry = '';
         from = nl + 1;
       }
       const rest = text.slice(from);
-      if (!skipping && carry.length + rest.length > MAX_LOG_LINE_BYTES) {
+      if (!skipping && carry.length + rest.length > maxLineBytes) {
         // An endless line: drop what is buffered and everything up to the next line break.
-        skipped++;
+        skip(carry + rest.slice(0, 4096));
         carry = '';
         skipping = true;
       } else if (!skipping) carry += rest;
@@ -867,7 +884,7 @@ async function readLogLines(file: string, maxBytes: number, onLine: (line: strin
     }
     feed(decoder.end());
     if (!skipping && carry.trim()) onLine(carry);
-    return { skipped, truncated };
+    return { skipped, truncated, skippedChangeIds };
   } finally {
     await handle.close().catch(() => {});
   }

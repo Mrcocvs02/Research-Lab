@@ -151,3 +151,21 @@ describe('spring simulation that never collapses (section 18.3.1)', () => {
     expect(Math.max(...g.map((p) => Math.hypot(p.x - c.x, p.y - c.y)))).toBeLessThan(6 * REST);
   });
 });
+
+describe('local warm of a dragged node (D-603)', () => {
+  it('moves the neighbours of the dragged node and leaves far nodes where they were', () => {
+    // Two chains joined by nothing: 0-1-2-3 and 4-5-6-7.
+    const net = build(8, [edge(0, 1, 0.8), edge(1, 2, 0.8), edge(2, 3, 0.8), edge(4, 5, 0.8), edge(5, 6, 0.8), edge(6, 7, 0.8)]);
+    run(net, 400);
+    const before = new Map(list(net).map((n) => [n.key, { x: n.x, y: n.y }]));
+    const dragged = net.nodes.get('doc:n0')!;
+    dragged.pinned = true;
+    dragged.x += REST * 2;
+    net.warmAround(dragged.key, 0.3);
+    run(net, 400);
+    const moved = (k: string) => Math.hypot(net.nodes.get(k)!.x - before.get(k)!.x, net.nodes.get(k)!.y - before.get(k)!.y);
+    expect(moved('doc:n1')).toBeGreaterThan(5);
+    for (const k of ['doc:n4', 'doc:n5', 'doc:n6', 'doc:n7']) expect(moved(k)).toBeLessThan(0.5);
+    expect(net.alpha).toBe(0);
+  });
+});

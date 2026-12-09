@@ -584,6 +584,23 @@ export class Network {
   }
 
   /**
+   * A local warm (a node dragged in the whole network, D-603): only the node's neighbours follow, their own neighbours give
+   * way a little, every other node holds still (mobility 0) so the rest of the picture does not drift. A later `warm`,
+   * `regroup`, `shuffle` or `load` frees the network again.
+   */
+  warmAround(key: string, alpha = 0.3, near = 0.5): void {
+    const ring = new Set(this.neighbors(key));
+    for (const n of this.nodes.values()) n.mobility = ring.has(n.key) ? near : 0;
+    for (const k of ring) {
+      for (const m of this.neighbors(k)) {
+        const n = this.nodes.get(m);
+        if (n && n.key !== key && n.mobility === 0) n.mobility = near * 0.15;
+      }
+    }
+    this.alpha = Math.max(this.alpha, alpha);
+  }
+
+  /**
    * Grouping by a family (section 18.3.7): sets whether the clusters of the nodes (`ar`) shape the springs, and warm-starts from the
    * positions on screen (never a random restart): nothing moves until the simulation runs; with reduced motion it settles at once.
    */

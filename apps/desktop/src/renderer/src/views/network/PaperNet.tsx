@@ -46,6 +46,8 @@ const RESOLUTION: Record<Detail, number> = { broad: 1.5, medium: 3, fine: 5 };
 /** Labels kept for the neighbours of the paper in focus (the strongest first). */
 const FOCUS_LABELS = 12;
 const CARD_W = 300;
+/** Temperature of a drag: only the dragged paper's neighbours follow (`Network.warmAround`, D-603). */
+const DRAG_ALPHA = 0.3;
 const radiusOf = (deg: number): number => Math.min(16, 4 + 2.2 * Math.sqrt(deg));
 const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
@@ -97,6 +99,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const hoverKey = useRef<string | null>(null);
   const hoverGroup = useRef<number | null>(null);
   const userPinned = useRef(new Set<string>());
+  /** Where the dragged paper was and whether it was pinned: Esc during the drag puts it back. */
+  const dragFrom = useRef<{ x: number; y: number; was: boolean } | null>(null);
   const fitK = useRef(1);
   const theme = useRef<MapTheme | null>(null);
   const shuffle = useRef(rng(7));
@@ -297,10 +301,14 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           ctx.stroke();
         }
         if (userPinned.current.has(n.key)) {
+          // The pin: a dark head ringed by the background at the top right, readable on any group colour.
           ctx.fillStyle = th.text;
+          ctx.strokeStyle = th.bg;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(x + r * 0.8, y - r * 0.8, 2.5, 0, Math.PI * 2);
+          ctx.arc(x + r * 0.75, y - r * 0.75, 3.5, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
         }
         if (!on(n.key)) continue;
         const text = cutTitle(n.label, forced.has(n.key) ? 56 : 30);
@@ -372,7 +380,14 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       setHover(n ? { key: n.key } : null);
       view.requestDraw();
     },
-    onClick(n) {
+    onClick(n, _shift, _mod, alt) {
+      // Alt+click pins a paper where it is, or lets a pinned one go back among its neighbours (D-603); it selects nothing.
+      if (alt && n) {
+        setPin(n, !n.fixed);
+        net.warmAround(n.key, DRAG_ALPHA);
+        view.requestDraw();
+        return;
+      }
       setPinnedGroup(null);
       onSelect(n ? n.id : null);
       view.requestDraw();
@@ -390,28 +405,41 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     },
     maxFit: () => 2.5,
     tick: () => net.tick() && net.heat > 0,
+    // A drag moves the paper and pulls its neighbours like elastics; the rest of the network holds still (D-603).
     dragStart(n, wx, wy) {
+      dragFrom.current = { x: n.x, y: n.y, was: n.fixed };
       n.pinned = true;
       n.x = wx;
       n.y = wy;
-      net.warm(0.2);
+      net.warmAround(n.key, DRAG_ALPHA);
       return true;
     },
     dragMove(n, wx, wy) {
       n.x = wx;
       n.y = wy;
-      net.warm(0.2);
+      net.warmAround(n.key, DRAG_ALPHA);
     },
-    dragEnd(n) {
+    dragEnd(n, end) {
       n.pinned = false;
-      n.fixed = true;
-      userPinned.current.add(n.key);
-      net.warm(0.2);
+      const from = dragFrom.current;
+      dragFrom.current = null;
+      if (end?.cancelled && from) {
+        n.x = from.x;
+        n.y = from.y;
+        setPin(n, from.was);
+      } else setPin(n, true);
+      net.warmAround(n.key, DRAG_ALPHA / 2);
     },
   });
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => view.requestDraw(), [selected, pinnedGroup]);
+
+  function setPin(n: NetNode, on: boolean) {
+    n.fixed = on;
+    if (on) userPinned.current.add(n.key);
+    else userPinned.current.delete(n.key);
+  }
 
   const flyToGroup = (g: number) => {
     const pts = (built?.groups.find((x) => x.g === g)?.keys ?? []).map((k) => net.nodes.get(k)).filter((n): n is NetNode => !!n);
@@ -434,6 +462,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     fit(!reducedMotion());
   };
   const onKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (e.key === 'Escape' && view.cancelGesture()) return e.preventDefault();
     if (e.key === 'Escape' && (pinnedGroup !== null || selected)) {
       e.preventDefault();
       if (pinnedGroup !== null) setPinnedGroup(null);
@@ -478,6 +507,11 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           </span>
         )}
         {concepts.length > 0 && <span className="hc-line">{t('network.whole.keyConcepts', { list: safeText(concepts.join(', ')) })}</span>}
+        {hovered.fixed && (
+          <span className="hc-line hint" data-testid="whole-pinned-hint">
+            {t('network.whole.pinned')}
+          </span>
+        )}
         <span className="hc-line hint">
           {t('network.whole.cardLinks', { count: nb.length })}
           {nearest && nb[0] ? ` · ${t('network.whole.nearest', { title: safeText(cutTitle(nb[0].label, 40)) })}` : ''}

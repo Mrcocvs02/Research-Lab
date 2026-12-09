@@ -14,8 +14,8 @@ export interface CanvasOptions<T> {
   /** What is under the screen point (CSS pixels), or null. */
   hit(sx: number, sy: number, view: View, width: number, height: number): T | null;
   onHover(hit: T | null, sx: number, sy: number): void;
-  /** A click: `mod` is the platform modifier (Ctrl, or Command on macOS), which a canvas with a selection reads as "add or remove". */
-  onClick(hit: T | null, shift: boolean, mod?: boolean): void;
+  /** A click: `mod` is the platform modifier (Ctrl, or Command on macOS), which a canvas with a selection reads as "add or remove"; `alt`: Alt (Option) was held. */
+  onClick(hit: T | null, shift: boolean, mod?: boolean, alt?: boolean): void;
   /** Return true when the double click was handled (else a double click on the background zooms in by 2). */
   onDoubleClick?(hit: T | null): boolean | void;
   /** The area to show when the view is reset (null: nothing yet). */
@@ -341,7 +341,7 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
         const { sx, sy } = local(e);
         o.current.rect?.end({ x0: g.sx, y0: g.sy, x1: sx, y1: sy }, e.shiftKey);
       } else if (g.dragging && g.hit !== null) o.current.dragEnd?.(g.hit, { shift: e.shiftKey, cancelled: false });
-      else if (!g.moved) o.current.onClick(g.hit, e.shiftKey, isMod(e));
+      else if (!g.moved) o.current.onClick(g.hit, e.shiftKey, isMod(e), e.altKey);
       else if (!reducedMotion() && performance.now() - g.lt < 80 && Math.hypot(g.pvx, g.pvy) > 1) {
         motion.current.vx = g.pvx;
         motion.current.vy = g.pvy;

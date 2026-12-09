@@ -542,6 +542,22 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   // A path starts at the paper in focus: another focus (or none) drops it.
   useEffect(() => setPathKeys(null), [selected]);
 
+  // e2e runs only (RL_E2E=1, see the preload): the papers in page pixels, so a test can drag one and measure the others.
+  useEffect(() => {
+    if (!window.rlE2E) return;
+    const probe = () => {
+      const r = view.canvas.current?.getBoundingClientRect();
+      const v = view.view.current;
+      const { w, h } = view.size.current;
+      return [...net.nodes.values()].map((n) => ({ id: n.id, key: n.key, label: n.label, x: n.x, y: n.y, sx: (r?.left ?? 0) + toScreenX(v, n.x, w), sy: (r?.top ?? 0) + toScreenY(v, n.y, h), fixed: n.fixed, group: n.group ?? null, nb: net.neighbors(n.key) }));
+    };
+    window.__rlWholeProbe = probe;
+    return () => {
+      if (window.__rlWholeProbe === probe) delete window.__rlWholeProbe;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function setPin(n: NetNode, on: boolean) {
     n.fixed = on;
     if (on) userPinned.current.add(n.key);

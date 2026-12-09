@@ -6,8 +6,8 @@
       "en"
     ],
     "initialJsKB": 396,
-    "totalJsKB": 2545,
-    "totalKB": 2712,
+    "totalJsKB": 2555,
+    "totalKB": 2720,
     "readerResourcesKB": 2760,
     "chunkCapsKB": {
       "NoteRich": 16,
@@ -38,7 +38,7 @@
       "MacroAreas": 16,
       "MapViews": 16,
       "NetworkReasons": 16,
-      "PaperNet": 20,
+      "PaperNet": 24,
       "TagWeight": 16,
       "AnnotationImport": 16
     }

@@ -500,7 +500,10 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       view.requestDraw();
     },
     onDoubleClick(n) {
-      if (!n) return false;
+      if (!n) {
+        fit(true); // double click on the background: the whole network back in view
+        return true;
+      }
       onVicinity(n.id, n.label);
       return true;
     },
@@ -540,7 +543,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   });
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => view.requestDraw(), [selected, pinnedGroup, cursor, pathKeys]);
+  // `built` too: the frame asked for right after the groups are computed still sees the old ones, and nothing moves afterwards.
+  useEffect(() => view.requestDraw(), [selected, pinnedGroup, cursor, pathKeys, built]);
   // A path starts at the paper in focus: another focus (or none) drops it.
   useEffect(() => setPathKeys(null), [selected]);
 

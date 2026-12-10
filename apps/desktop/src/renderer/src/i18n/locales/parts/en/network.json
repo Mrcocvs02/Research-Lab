@@ -508,7 +508,7 @@
       "unnamed": "Unnamed group",
       "isolatedCount_one": "{{count}} paper without links",
       "isolatedCount_other": "{{count}} papers without links",
-      "hint": "Click: hold the paper and its neighbours · Esc: release · double click: its links · drag: move and pin · Alt+click: pin or unpin",
+      "hint": "Click: hold the paper and its neighbours · Esc: release · double click: its links · drag: move and pin · Alt+click: pin or unpin · double click on empty space or 0: whole network",
       "pinned": "Pinned here · Alt+click: let it go",
       "announce": "{{title}} · {{group}} · {{links}} links",
       "shared": "Shared concepts: {{list}}",

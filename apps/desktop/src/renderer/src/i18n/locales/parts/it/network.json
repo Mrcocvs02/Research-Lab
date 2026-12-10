@@ -508,7 +508,7 @@
       "unnamed": "Gruppo senza nome",
       "isolatedCount_one": "{{count}} paper senza collegamenti",
       "isolatedCount_other": "{{count}} paper senza collegamenti",
-      "hint": "Clic: fissa il paper e i suoi vicini · Esc: libera · doppio clic: i suoi collegamenti · trascina: sposta e fissa · Alt+clic: fissa o libera",
+      "hint": "Clic: fissa il paper e i suoi vicini · Esc: libera · doppio clic: i suoi collegamenti · trascina: sposta e fissa · Alt+clic: fissa o libera · doppio clic sul vuoto o 0: tutta la rete",
       "pinned": "Fissato qui · Alt+clic: liberalo",
       "announce": "{{title}} · {{group}} · {{links}} collegamenti",
       "shared": "Concetti condivisi: {{list}}",

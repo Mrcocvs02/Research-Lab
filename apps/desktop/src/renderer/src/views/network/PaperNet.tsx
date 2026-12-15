@@ -626,6 +626,13 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   };
   /** Keyboard (D-605): arrows go to the nearest paper that way (the view pans when there is none), Enter focuses it and on the
    * paper in focus opens its links, P pins or unpins, Esc lets go of a drag, then a path, a group, the focus, the cursor. */
+  /** Esc in the chain list or the legend clears the chain, as it does on the canvas. */
+  const escChain = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape' || !pathKeys) return;
+    e.stopPropagation();
+    setPathKeys(null);
+    view.canvas.current?.focus();
+  };
   const onKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     const a = mapAction(e);
     if (!a) return view.handlers.onKeyDown(e);
@@ -849,7 +856,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           </Pill>
         )}
         {pathKeys && pathKeys.length > 1 && built && (
-          <ol className="whole-chain" aria-label={t('network.whole.chain')} data-testid="whole-chain">
+          <ol className="whole-chain" aria-label={t('network.whole.chain')} data-testid="whole-chain" onKeyDown={escChain}>
             {chainSteps(pathKeys, (k) => net.nodes.get(k)?.label ?? t('network.untitled'), (a, b) => built.edgeOf.get(pairKey(net.nodes.get(a)?.id ?? a, net.nodes.get(b)?.id ?? b))?.reasons ?? []).map((st) => (
               <li key={st.key}>
                 <button
@@ -860,6 +867,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
                     if (!n) return;
                     setCursor(n.key);
                     onSelect(n.id);
+                    view.canvas.current?.focus(); // the keys (Esc, arrows) keep working on the network
                   }}
                   data-testid="whole-chain-item"
                 >
@@ -878,13 +886,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
             ref={legendRef}
             className="net-legend-box whole-legend"
             data-testid="whole-legend"
-            // Esc in the chain list (after clicking one of its papers) clears the chain, as it does on the canvas.
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape' || !pathKeys) return;
-              e.stopPropagation();
-              setPathKeys(null);
-              view.canvas.current?.focus();
-            }}
+            onKeyDown={escChain}
           >
             {missing.length > 0 ? (
               <button ref={countRef} type="button" className="link hint whole-count" aria-haspopup="dialog" aria-expanded={missingOpen} onClick={() => setMissingOpen((o) => !o)} data-testid="whole-count">

@@ -66,6 +66,18 @@ describe('blocks of the Map', () => {
   });
 });
 
+describe('names of the blocks (D-622)', () => {
+  it('names the block of no value with the label given, and a placeholder value never names a block', () => {
+    const l = layoutBlocks({ docs: [{ id: 'a', value: 'v0' }, { id: 'b', value: 'v1' }, { id: 'c', value: null }], labels: new Map([['v0', 'Ising model'], ['v1', 'N/A']]), aspect: 1.6, noneLabel: 'No value', minBlock: 1 });
+    const items: FamilyResponse['items'] = ['a', 'b', 'c'].map((id) => ({ id, cell: l.cells.get(id)!, block: l.blockOf.get(id)!.block }));
+    const labels = buildBlockView(items, l.blocks, 'Not classified').blocks.map((b) => b.label);
+    expect(labels).toContain('Ising model');
+    expect(labels).not.toContain('No value');
+    expect(labels).not.toContain('N/A');
+    expect(labels).toContain('Not classified');
+  });
+});
+
 describe('labels of the Map', () => {
   for (const [name, width, height] of [['1280', 1280 - 48, 700], ['1920', 1920 - 248 - 64, 820]] as const) {
     it(`draws all 25 titles with no overlap at ${name}`, async () => {

@@ -87,6 +87,19 @@ export function communities(ids: readonly string[], edges: readonly WEdge[], gam
   return out;
 }
 
+/** Values that say "nothing here" (empty, "No value", "N/A", "none", "-", …), in English and Italian. */
+const PLACEHOLDERS = new Set(['', 'no value', 'no values', 'none', 'null', 'undefined', 'n/a', 'na', 'not applicable', 'unknown', 'unspecified', 'not specified', 'senza valore', 'nessun valore', 'nessuno', 'non specificato', '?']);
+
+/** Whether a tag value or concept name is a placeholder: it never names a group or a block (D-622). */
+export const isPlaceholderName = (name: string | null | undefined): boolean =>
+  PLACEHOLDERS.has((name ?? '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/^[\s([\-–—.]+|[\s)\]\-–—.]+$/g, ''));
+
+/**
+ * A group or block name without its placeholder parts ("A · No value" is "A"), or `fallback` when nothing is left. Names of two
+ * concepts are joined by " · " (the families of the main process, `groupNames` here).
+ */
+export const nameWithout = (label: string, fallback: string): string => label.split(' · ').filter((x) => !isPlaceholderName(x)).join(' · ') || fallback;
+
 export interface ReasonEdge {
   source: string;
   target: string;
@@ -103,7 +116,7 @@ export function groupNames(group: ReadonlyMap<string, number>, edges: readonly R
     const g = group.get(e.source);
     if (g === undefined || g !== group.get(e.target)) continue;
     const s = score.get(g) ?? score.set(g, new Map()).get(g)!;
-    for (const r of e.reasons) s.set(r.name, (s.get(r.name) ?? 0) + (r.anchor ? 2 : 1) * Math.min(r.relevance[0], r.relevance[1]));
+    for (const r of e.reasons) if (!isPlaceholderName(r.name)) s.set(r.name, (s.get(r.name) ?? 0) + (r.anchor ? 2 : 1) * Math.min(r.relevance[0], r.relevance[1]));
   }
   const df = new Map<string, number>();
   for (const s of score.values()) for (const name of s.keys()) df.set(name, (df.get(name) ?? 0) + 1);

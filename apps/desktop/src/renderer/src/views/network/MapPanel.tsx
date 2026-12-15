@@ -220,7 +220,7 @@ export function MapPanel({ active, status, mapVersion, scopes, selected, onSelec
       live = false;
     };
   }, [usable, effective, familySettled, scope, aspect, !!rawMap, famRev, mapVersion, status.documents, status.pending, status.builtAt, docVersion, taxVersion]);
-  const blocksView = useMemo(() => (fam?.blocks && !freeMode ? buildBlockView(fam.items, fam.blocks) : null), [fam, freeMode]);
+  const blocksView = useMemo(() => (fam?.blocks && !freeMode ? buildBlockView(fam.items, fam.blocks, t('mapEdit.noValue')) : null), [fam, freeMode, t]);
   const blocks = blocksView && blocksView.ids.length > 0 ? { view: blocksView, keep } : null;
   const editable = !!effective && editableFamily(effective) && !!blocksView;
   // Evidence between papers (D-499): the threshold of the library and at most 5 edges per paper; the chips and the mode choose what is drawn.

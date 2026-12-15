@@ -15,7 +15,7 @@
     "moveTo": "Sposta in…",
     "moveToCount_one": "Sposta {{count}} lavoro in…",
     "moveToCount_other": "Sposta {{count}} lavori in…",
-    "noValue": "Senza valore",
+    "noValue": "Non classificati",
     "here": "Già qui",
     "removeOld": "Togli dal vecchio valore",
     "moveOnly": "Lo spostamento è disponibile nella Mappa con Topic o una famiglia di tag",

@@ -1,5 +1,6 @@
 import type { Channels, ResponseOf } from '@rl/core';
 import { rl } from '../../lib/rl';
+import { nameWithout } from './communities';
 import { bundleStrength, bundleWidth, controlPoint, edgeAlpha, NET_STROKE, netAlpha, type Bundle, type EvEdge } from './edges';
 import { boundsOf, toScreenX, toScreenY, type Bounds, type View } from './geometry';
 import type { MapTheme } from './colors';
@@ -43,9 +44,12 @@ export interface BlockView {
   bounds: Bounds;
 }
 
-/** The papers and blocks the main process laid out; papers whose block is unknown are left out. */
-export function buildBlockView(items: FamilyResponse['items'], specs: readonly BlockSpec[]): BlockView {
-  const blocks: BlockBox[] = specs.map((b, i) => ({ ...b, none: b.id === NONE_BLOCK, other: b.id === OTHER_BLOCK, tint: b.id === NONE_BLOCK ? 8 : b.id === OTHER_BLOCK ? 7 : Math.min(i, 7) }));
+/**
+ * The papers and blocks the main process laid out; papers whose block is unknown are left out. Every block is named here: the block
+ * of papers with no value is `noneLabel` (translated), and a placeholder value ("No value", "N/A", empty) never names a block (D-622).
+ */
+export function buildBlockView(items: FamilyResponse['items'], specs: readonly BlockSpec[], noneLabel?: string): BlockView {
+  const blocks: BlockBox[] = specs.map((b, i) => ({ ...b, label: b.id === NONE_BLOCK ? (noneLabel ?? b.label) : nameWithout(b.label, noneLabel ?? b.label), none: b.id === NONE_BLOCK, other: b.id === OTHER_BLOCK, tint: b.id === NONE_BLOCK ? 8 : b.id === OTHER_BLOCK ? 7 : Math.min(i, 7) }));
   const at = new Map(blocks.map((b, i) => [b.id, i]));
   const placed = items.filter((it) => it.cell && it.block !== undefined && at.has(it.block));
   const n = placed.length;

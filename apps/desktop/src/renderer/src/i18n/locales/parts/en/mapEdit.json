@@ -15,7 +15,7 @@
     "moveTo": "Move to…",
     "moveToCount_one": "Move {{count}} paper to…",
     "moveToCount_other": "Move {{count}} papers to…",
-    "noValue": "No value",
+    "noValue": "Not classified",
     "here": "Already here",
     "removeOld": "Remove the old value",
     "moveOnly": "Moving is available on the Map with Topic or a family of tags",

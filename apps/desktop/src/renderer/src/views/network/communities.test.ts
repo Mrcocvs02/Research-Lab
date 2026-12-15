@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { communities, groupNames } from './communities';
+import { communities, groupNames, isPlaceholderName, nameWithout } from './communities';
 
 const clique = (p: string, n: number, w = 1) => {
   const out: Array<{ a: string; b: string; w: number }> = [];
@@ -55,5 +55,22 @@ describe('groupNames', () => {
     ]);
     expect(names.get(0)).toEqual(['Ising model', 'Monte Carlo']);
     expect(names.get(1)).toEqual(['compression', 'physics']);
+  });
+});
+
+describe('placeholder names (D-622)', () => {
+  it('knows the values that say "nothing here"', () => {
+    for (const x of ['', '  ', 'No value', 'no  VALUE', 'N/A', '(none)', '-', '—', 'Unknown', 'Senza valore', null, undefined]) expect(isPlaceholderName(x)).toBe(true);
+    for (const x of ['Ising model', 'Other', 'None of the above', 'NA62 experiment', 'Value']) expect(isPlaceholderName(x)).toBe(false);
+  });
+  it('never names a group or a block by a placeholder', () => {
+    const g = new Map([
+      ['a', 0],
+      ['b', 0],
+    ]);
+    const r = (name: string) => ({ name, anchor: true, relevance: [0.9, 0.9] as const });
+    expect(groupNames(g, [{ source: 'a', target: 'b', reasons: [r('No value'), r(''), r('Ising model')] }]).get(0)).toEqual(['Ising model']);
+    expect(nameWithout('No value · Ising model', 'Not classified')).toBe('Ising model');
+    expect(nameWithout('N/A', 'Not classified')).toBe('Not classified');
   });
 });

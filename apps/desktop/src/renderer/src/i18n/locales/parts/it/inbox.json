@@ -83,6 +83,16 @@
     "data_skipped": "Dati: letti dal file",
     "conflict": "Copia in conflitto di «{{title}}»: nata da una sincronizzazione, di solito si ignora.",
     "conflictUntitled": "Copia in conflitto di un documento annotato: nata da una sincronizzazione, di solito si ignora.",
-    "addAnyway": "Aggiungi comunque"
+    "addAnyway": "Aggiungi comunque",
+    "groupUnreadable": "Non leggibili",
+    "groupUnreadableHelp": "Trovati dalla scansione, ma il testo non si legge: si cercano solo per nome e dati.",
+    "unreadable": "Testo non leggibile: {{reason}}",
+    "unreadable_malformed": "file danneggiato o non valido",
+    "unreadable_encrypted": "file protetto da password",
+    "unreadable_too-large": "file troppo grande",
+    "unreadable_unsupported-format": "formato non supportato",
+    "unreadable_timeout": "lettura troppo lenta, interrotta",
+    "unreadable_crash": "il lettore si è bloccato su questo file",
+    "unreadable_other": "motivo sconosciuto"
   }
 }

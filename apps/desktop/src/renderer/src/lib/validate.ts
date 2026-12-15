@@ -29,3 +29,12 @@ export function validationKey(path: string): string {
 export function splitLines(text: string): string[] {
   return [...new Set(text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
 }
+
+/** Comparison key of a user-given name: case, accents' composition and runs of spaces do not make two names different. */
+export const nameKey = (s: string): string => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+
+/** The first item already called `name` (by `nameKey`), so that a new or renamed item does not silently take a name in use. */
+export function findSameName<T>(name: string, items: readonly T[], nameOf: (item: T) => string): T | undefined {
+  const key = nameKey(name);
+  return key === '' ? undefined : items.find((x) => nameKey(nameOf(x)) === key);
+}

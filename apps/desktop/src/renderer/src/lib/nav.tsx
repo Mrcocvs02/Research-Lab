@@ -35,6 +35,16 @@ export const NAV_ORDER = [
 
 const MAX_STACK = 50;
 
+/** The steps a view keeps inside itself (the Map: its tabs, the paper chosen, the neighbourhood). While such a view is
+ * shown, Back and Forward (the top bar, Alt+arrows, the mouse) walk its steps first and then the window's places, so
+ * there is one history and one pair of arrows. */
+export interface InnerHistory {
+  canBack: boolean;
+  canForward: boolean;
+  back(): void;
+  forward(): void;
+}
+
 export const sameLocation = (a: NavLocation, b: NavLocation): boolean =>
   a.view === b.view && a.docId === b.docId && a.page === b.page && a.tab === b.tab && a.projectId === b.projectId && a.section === b.section && a.anchor === b.anchor;
 
@@ -50,13 +60,15 @@ interface NavValue {
   forward(): void;
   /** A library switch: places of another library make no sense, so both stacks are dropped. */
   reset(loc?: NavLocation): void;
+  /** The view on screen publishes its inner steps (`null` when it goes away). */
+  setInner(inner: InnerHistory | null): void;
   /** Text for the last crumb (a document title, a project name), forgotten at the next move. */
   title: string | null;
   setTitle(title: string | null): void;
 }
 
 const HOME: NavLocation = { view: 'library' };
-const NONE: NavValue = { loc: HOME, view: 'library', canBack: false, canForward: false, navigate() {}, back() {}, forward() {}, reset() {}, title: null, setTitle() {} };
+const NONE: NavValue = { loc: HOME, view: 'library', canBack: false, canForward: false, navigate() {}, back() {}, forward() {}, reset() {}, setInner() {}, title: null, setTitle() {} };
 const Ctx = createContext<NavValue>(NONE);
 export const useNav = (): NavValue => useContext(Ctx);
 
@@ -72,11 +84,19 @@ export function NavProvider({ children }: { children: ReactNode }) {
       return { loc, back: [...s.back, s.loc].slice(-MAX_STACK), fwd: [] };
     });
   }, []);
+  const [inner, setInnerState] = useState<InnerHistory | null>(null);
+  const innerRef = useRef<InnerHistory | null>(null);
+  const setInner = useCallback((h: InnerHistory | null) => {
+    innerRef.current = h;
+    setInnerState(h);
+  }, []);
   const back = useCallback(() => {
+    if (innerRef.current?.canBack) return innerRef.current.back();
     setTitleState(null);
     setState((s) => (s.back.length === 0 ? s : { loc: s.back[s.back.length - 1]!, back: s.back.slice(0, -1), fwd: [s.loc, ...s.fwd].slice(0, MAX_STACK) }));
   }, []);
   const forward = useCallback(() => {
+    if (innerRef.current?.canForward) return innerRef.current.forward();
     setTitleState(null);
     setState((s) => (s.fwd.length === 0 ? s : { loc: s.fwd[0]!, back: [...s.back, s.loc].slice(-MAX_STACK), fwd: s.fwd.slice(1) }));
   }, []);
@@ -108,8 +128,8 @@ export function NavProvider({ children }: { children: ReactNode }) {
 
   const { loc } = state;
   const value = useMemo<NavValue>(
-    () => ({ loc, view: loc.view === 'reader' ? 'library' : loc.view, canBack: state.back.length > 0, canForward: state.fwd.length > 0, navigate, back, forward, reset, title, setTitle: setTitleState }),
-    [loc, state.back.length, state.fwd.length, navigate, back, forward, reset, title],
+    () => ({ loc, view: loc.view === 'reader' ? 'library' : loc.view, canBack: state.back.length > 0 || !!inner?.canBack, canForward: state.fwd.length > 0 || !!inner?.canForward, navigate, back, forward, reset, setInner, title, setTitle: setTitleState }),
+    [loc, state.back.length, state.fwd.length, inner, navigate, back, forward, reset, setInner, title],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

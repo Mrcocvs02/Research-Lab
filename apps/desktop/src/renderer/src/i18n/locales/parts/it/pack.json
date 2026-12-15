@@ -3,7 +3,7 @@
     "open": "Vocabolario del campo",
     "loading": "Caricamento…",
     "none": "Nessun vocabolario del campo è disponibile.",
-    "preview": "Riconosce {{n}} dei tuoi {{tags}} tag · {{p}} lavori su {{total}} hanno un tema del campo",
+    "preview": "Riconosce {{n}} dei tuoi {{tags}} tag · {{p}} documenti su {{total}} hanno un tema del campo",
     "conflicts_one": "{{count}} conflitto",
     "conflicts_other": "{{count}} conflitti",
     "suggest": "Un vocabolario del campo sembra adatto alla tua libreria: «{{name}}»",
@@ -66,13 +66,13 @@
   },
   "macro": {
     "title": "Macro-aree di {{family}}",
-    "noteLead": "I tag dei lavori non cambiano",
+    "noteLead": "I tag dei documenti non cambiano",
     "noteRest": ": cambia solo dove stanno nell'albero (filtri, Vocabolario, blocchi). Un Annulla rimette tutto.",
     "stale": "La libreria è cambiata dopo questa proposta. Chiudi il dialogo e riaprilo.",
     "loading": "Cerco un taglio migliore dell'albero…",
     "none": {
       "fine": "Le macro-aree vanno già bene",
-      "nocut": "Nessun taglio dell'albero migliora i blocchi · sposta a mano i lavori non chiari"
+      "nocut": "Nessun taglio dell'albero migliora i blocchi · sposta a mano i documenti non chiari"
     },
     "selectUnclear_one": "Seleziona il non chiaro ({{count}})",
     "selectUnclear_other": "Seleziona i non chiari ({{count}})",
@@ -85,18 +85,18 @@
       "largest": "il più grande",
       "smallest": "il più piccolo"
     },
-    "split": "Troppo generico: su {{n}} lavori su {{total}}",
-    "gather": "Insieme su {{n}} lavori",
+    "split": "Troppo generico: su {{n}} documenti su {{total}}",
+    "gather": "Insieme su {{n}} documenti",
     "treeSplit": "«{{name}}» diventa una famiglia a sé · {{kids}} salgono in {{family}}",
     "treeGather": "Nuovo genitore «{{name}}» sopra {{kids}}",
     "treeGatherPack": "Nuovo genitore «{{name}}» sopra {{kids}} (dal vocabolario del campo)",
     "treeGatherExisting": "«{{name}}» (già nell'albero) sopra {{kids}}",
     "nameLabel": "Nome del nuovo genitore",
     "nameNeeded": "Scrivi un nome per il nuovo genitore",
-    "cooc": "Raggruppa per co-occorrenza: i lavori compaiono insieme, ma gli argomenti possono essere diversi · non spuntato di serie",
+    "cooc": "Raggruppa per co-occorrenza: i documenti compaiono insieme, ma gli argomenti possono essere diversi · non spuntato di serie",
     "provisional": "{{a}} e {{b}}",
-    "pins_one": "{{count}} lavoro fissato su «{{name}}» torna automatico",
-    "pins_other": "{{count}} lavori fissati su «{{name}}» tornano automatici",
+    "pins_one": "{{count}} documento fissato su «{{name}}» torna automatico",
+    "pins_other": "{{count}} documenti fissati su «{{name}}» tornano automatici",
     "apply_one": "Applica {{count}} mossa",
     "apply_other": "Applica {{count}} mosse"
   }

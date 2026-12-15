@@ -47,6 +47,8 @@ export const inboxItemSchema = z.object({
   }),
   /** The online record, when found. */
   metadata: inboxMetadataSchema.nullable(),
+  /** Kind `library`: the scan could not read the file's text, with the reason (`DocumentRecord.unreadable`). */
+  unreadable: z.string().max(100).optional(),
   /**
    * Already in the library: `same-file` (same content: cannot be added again), `same-work` (same DOI or same arXiv id
    * and version), `version` (same arXiv id with another version, or same title and first author with another content).

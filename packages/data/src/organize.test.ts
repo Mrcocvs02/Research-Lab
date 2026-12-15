@@ -286,6 +286,19 @@ describe('history: undo and redo', () => {
     expect(await tagsOf(1)).toEqual(['a', 'b']);
   });
 
+  it('undo and redo answer with the summary of the change itself, never with piled up Undo/Redo words', async () => {
+    await seed([node('a')]);
+    await org.applyTaxonomy(ops({ op: 'rename', id: 'a', label: 'Alpha' }));
+    const first = (await org.listHistory())[0]!.summary;
+    expect(first).not.toMatch(/^(Undo|Redo):/);
+    expect((await org.undo()).summary).toBe(first);
+    expect((await org.redo()).summary).toBe(first);
+    expect((await org.undo()).summary).toBe(first);
+    const items = await org.listHistory();
+    expect(items.map((i) => i.kind)).toEqual(['undo', 'redo', 'undo', 'change']);
+    expect(items.every((i) => i.summary === first)).toBe(true);
+  });
+
   it('CONFLICT when the same item changed again, and nothing is applied', async () => {
     await seed([node('a'), node('b')], [doc(1), doc(2)]);
     const c1 = await org.tagDocuments([hex(1), hex(2)], ['a']);

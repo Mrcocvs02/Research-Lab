@@ -54,6 +54,32 @@ function GroupRow({ group, ids, total }: { group: Group; ids: readonly string[];
   );
 }
 
+/** Files the scan left out (empty, not readable), each with its reason: they are not documents, so they are listed by path. */
+function SkippedRow({ items }: { items: Report['skipped'] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const reason = (r: string) => (r === 'empty file' ? t('library.scanReport.skippedEmpty') : r);
+  return (
+    <li className="scan-report__row" data-testid="scan-report-skipped" data-count={items.length}>
+      <button type="button" className="scan-report__head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="scan-report__label">{t('library.scanReport.skipped')}</span>
+        <b className="scan-report__count">{items.length}</b>
+      </button>
+      <p className="hint">{t('library.scanReport.skippedHint')}</p>
+      {open && (
+        <ul className="scan-report__docs">
+          {items.slice(0, SHOWN).map((x) => (
+            <li key={x.path}>
+              {safeText(x.path)} — {reason(x.reason)}
+            </li>
+          ))}
+          {items.length > SHOWN && <li className="hint">{t('library.scanReport.more', { count: items.length - SHOWN })}</li>}
+        </ul>
+      )}
+    </li>
+  );
+}
+
 /** The outcome of the last finished scan (9, 4.9): how many new, changed, moved, missing and unreadable files, each group open on demand. */
 export function ScanReport({ onClose }: { onClose(): void }) {
   const { t, i18n } = useTranslation();
@@ -86,6 +112,7 @@ export function ScanReport({ onClose }: { onClose(): void }) {
               {GROUPS.map((g) => (
                 <GroupRow key={g} group={g} ids={report[g]} total={count(g)} />
               ))}
+              {report.skipped.length > 0 && <SkippedRow items={report.skipped} />}
             </ul>
             {report.truncated && <p className="hint">{t('library.scanReport.truncated')}</p>}
           </>

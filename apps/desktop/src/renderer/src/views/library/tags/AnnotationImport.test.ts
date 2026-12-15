@@ -38,9 +38,9 @@ describe('annotation import dialog (D-594)', () => {
     await screen.findByTestId('annot-preview');
     expect(callsTo('dialog:chooseFolder')).toEqual([expect.objectContaining({ purpose: 'resource-folder' })]);
     expect(callsTo('tagging:importPreview')).toEqual([{ paths: ['/data/annotations/run-3'] }]);
-    expect(screen.getByTestId('annot-matched').textContent).toBe('Papers matched: 0');
+    expect(screen.getByTestId('annot-matched').textContent).toBe('Documents matched: 0');
     expect(screen.getByText('…/annotations/run-3')).toBeTruthy();
-    expect(screen.getByTestId('annot-unmatched').textContent).toContain('x.json · arxiv:0000.00000 · no paper');
+    expect(screen.getByTestId('annot-unmatched').textContent).toContain('x.json · arxiv:0000.00000 · no document');
     expect(screen.getByTestId('annot-invalid').textContent).toContain('bad.json · Invalid JSON');
     expect(confirm().disabled).toBe(true);
     expect(callsTo('tagging:import')).toEqual([]);

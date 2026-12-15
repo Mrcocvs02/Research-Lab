@@ -95,7 +95,7 @@
     "skip": "Salta",
     "details": {
       "yourName": "Il tuo nome",
-      "yourNameHint": "Facoltativo. Aiuta a riconoscere i tuoi lavori; il resto del profilo è in Impostazioni."
+      "yourNameHint": "Facoltativo. Aiuta a riconoscere i documenti di cui sei autore; il resto del profilo è in Impostazioni."
     },
     "scan": {
       "intro": "Sto leggendo la cartella della libreria.",

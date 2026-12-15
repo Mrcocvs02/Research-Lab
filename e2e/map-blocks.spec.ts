@@ -137,12 +137,12 @@ test('Map in blocks: group by, blocks, no label collisions, legend outside the c
     for (const e of p.edges) expect([e.a, e.b]).toContain(first.id);
     expect(collisions(p), 'colliding labels with a selection').toBe(0);
 
-    // 5. Back returns to the state before the selection.
-    await expect(window.getByTestId('map-back')).toBeEnabled();
-    await window.getByTestId('map-back').click();
+    // 5. Back (the window's, D-633) returns to the state before the selection.
+    await expect(window.getByTestId('nav-back')).toBeEnabled();
+    await window.getByTestId('nav-back').click();
     await expect(window.getByTestId('net-detail')).toHaveCount(0);
-    await expect(window.getByTestId('map-forward')).toBeEnabled();
-    await window.getByTestId('map-forward').click();
+    await expect(window.getByTestId('nav-forward')).toBeEnabled();
+    await window.getByTestId('nav-forward').click();
     await expect(window.getByTestId('net-detail')).toHaveAttribute('data-doc-id', first.id);
 
     // 6. Path: "Path to..." on the selected paper, then a second paper on the Map.
@@ -188,7 +188,7 @@ test('Map in blocks: group by, blocks, no label collisions, legend outside the c
       await node.click();
       const id = await node.getAttribute('data-id');
       await window.getByTestId('net-tab-network').click();
-      await window.getByTestId('map-back').click();
+      await window.getByTestId('nav-back').click();
       await expect(window.getByTestId('net-tab-explore')).toHaveAttribute('aria-selected', 'true');
       await expect(window.locator(`[data-testid="explore-node"][data-id="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
     }

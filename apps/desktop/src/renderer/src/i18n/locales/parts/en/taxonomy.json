@@ -74,7 +74,7 @@
     "similar": "Similar ({{count}})",
     "tabs": "Tag manager",
     "tabTree": "Tree",
-    "tabReview": "To review ({{count}})",
+    "tabReview": "Proposals ({{count}})",
     "only": "Showing {{count}} tags behind the check.",
     "onlyClear": "Show all",
     "unsorted": "To sort ({{count}})",
@@ -95,24 +95,24 @@
         "depth": "Shallow"
       },
       "hint": {
-        "dupes": "Concepts written in several ways: open them in the review list",
-        "twins": "Groups of tags on exactly the same papers",
-        "singletons": "Tags on a single paper (keywords excluded)",
-        "generic": "Tags on more than half of the papers: they do not tell papers apart",
+        "dupes": "Concepts written in several ways: open them in Proposals",
+        "twins": "Groups of tags on exactly the same documents",
+        "singletons": "Tags on a single document (keywords excluded)",
+        "generic": "Tags on more than half of the documents: they do not tell documents apart",
         "orphans": "Tags outside every family",
         "multiparent": "Tags with more than one parent",
-        "onevalue": "Papers with 2 or more values in a one-value family",
+        "onevalue": "Documents with 2 or more values in a one-value family",
         "styles": "Different name styles in use",
         "metadata": "Tags that are really a venue or a publication status",
-        "unused": "Tags on no paper",
+        "unused": "Tags on no document",
         "depth": "The largest many-values family has too few levels"
       }
     },
     "review": {
-      "title": "Proposals to review",
+      "title": "Tag proposals",
       "undo": "Undo",
       "show": "Show",
-      "empty": "Nothing to review.",
+      "empty": "No tag proposals.",
       "acceptSure": "Accept the sure ones ({{count}})",
       "kind": {
         "merge": "Duplicates",
@@ -143,7 +143,7 @@
         "underscore": "underscore",
         "case": "capitalisation",
         "long": "too long",
-        "promote": "used on many papers"
+        "promote": "used on many documents"
       },
       "keep": "Keep",
       "parentOf": "Put under",
@@ -158,10 +158,10 @@
         "status": "status",
         "author": "author"
       },
-      "papers_one": "{{count}} paper",
-      "papers_other": "{{count}} papers",
-      "shared_one": "{{count}} paper in common",
-      "shared_other": "{{count}} papers in common",
+      "papers_one": "{{count}} document",
+      "papers_other": "{{count}} documents",
+      "shared_one": "{{count}} document in common",
+      "shared_other": "{{count}} documents in common",
       "accept": {
         "merge": "Merge",
         "twins": "Apply",
@@ -193,7 +193,7 @@
         "button": "✦ Ask for confirmation ({{count}})",
         "none": "No uncertain pairs to ask about",
         "title": "Confirm with Claude",
-        "what": "{{count}} uncertain pairs would be sent to {{model}}: only tag names with their family path and paper counts, never titles or texts.",
+        "what": "{{count}} uncertain pairs would be sent to {{model}}: only tag names with their family path and document counts, never titles or texts.",
         "noPrice": "price not known",
         "cost": "About {{tokens}} input tokens · {{usd}}",
         "cap": "The spending cap would be exceeded: nothing is sent.",
@@ -230,11 +230,11 @@
       "intro": {
         "1": "Different spellings of the same tag. All ticked.",
         "2": "Probable duplicates: the likely ones are ticked. You can ask Claude to confirm.",
-        "3": "Tags on the same papers: merge them, move them to Keywords, or leave them.",
+        "3": "Tags on the same documents: merge them, move them to Keywords, or leave them.",
         "4": "Put every tag in a family: drag it, or select tags and use “Put in…”. Proposals stand in place as ghosts to confirm.",
         "5": "Names according to the convention; the old name stays as an alias. Publication data becomes a field."
       },
-      "stats": "{{tags}} tags · {{singletons}} on one paper · {{dupes}} duplicate concepts · {{orphans}} to sort · depth {{depth}}",
+      "stats": "{{tags}} tags · {{singletons}} on one document · {{dupes}} duplicate concepts · {{orphans}} to sort · depth {{depth}}",
       "state": {
         "applied": "This step is applied.",
         "skipped": "This step was skipped."
@@ -249,7 +249,7 @@
       "after": "After",
       "stat": {
         "tags": "Tags",
-        "singletons": "On one paper",
+        "singletons": "On one document",
         "dupeConcepts": "Duplicate concepts",
         "orphans": "To sort",
         "maxDepth": "Depth"
@@ -260,8 +260,8 @@
         "merge": "duplicate",
         "twins": "twins",
         "family": "old family to a root",
-        "onevalue": "one value per paper",
-        "paper-type": "paper type family",
+        "onevalue": "one value per document",
+        "paper-type": "document type family",
         "parent": "several parents",
         "place": "placement",
         "name": "name",
@@ -269,14 +269,14 @@
         "generic": "generic value"
       },
       "marked": "check",
-      "remains": "some papers keep the tag",
+      "remains": "some documents keep the tag",
       "variant": "Choice",
       "variants": {
         "default": "Proposed",
         "merge": "Merge into one",
         "keywords": "Move to Keywords",
         "leave": "Leave",
-        "pick": "One value per paper",
+        "pick": "One value per document",
         "many": "Allow many values",
         "topic": "Put under Topic"
       },
@@ -309,7 +309,7 @@
     },
     "haiku": {
       "title": "Let Haiku decide",
-      "what": "Haiku decides the uncertain questions (merge or not, which name to keep, which parent, different pairs). It receives only names, aliases, counts and the family path, never the contents of the papers. Its confident answers are applied as one undoable change; the uncertain ones stay with you, and the guardrails apply as always.",
+      "what": "Haiku decides the uncertain questions (merge or not, which name to keep, which parent, different pairs). It receives only names, aliases, counts and the family path, never the contents of the documents. Its confident answers are applied as one undoable change; the uncertain ones stay with you, and the guardrails apply as always.",
       "send": "Send and apply",
       "button": "Let Haiku decide ({{count}})",
       "autoHint": "Haiku receives only names and counts, within the spending caps.",
@@ -327,14 +327,14 @@
     "annot": {
       "open": "Import annotations…",
       "title": "Import annotations",
-      "hint": "Annotation files (JSON) with the weighted tags of each paper, matched by arXiv id or DOI. A preview comes first: nothing is written until you press Import.",
+      "hint": "Annotation files (JSON) with the weighted tags of each document, matched by arXiv id or DOI. A preview comes first: nothing is written until you press Import.",
       "chooseFolder": "Choose a folder…",
       "chooseFile": "Choose a file…",
       "files": "Files read: {{n}}",
-      "matched": "Papers matched: {{n}}",
+      "matched": "Documents matched: {{n}}",
       "unmatched": "Not matched: {{n}}",
-      "noPaper": "no paper",
-      "manyPapers": "several papers",
+      "noPaper": "no document",
+      "manyPapers": "several documents",
       "invalid": "Invalid files: {{n}}",
       "reason_json": "Invalid JSON",
       "reason_schema": "not an annotation file",
@@ -345,12 +345,15 @@
       "present": "Assignments already there: {{n}} (they stay as they are, with their weight)",
       "nodes": "New concepts: {{n}} (without a broader tag they go to To sort)",
       "confirm": "Import",
-      "noneMatched": "No paper matched",
+      "noneMatched": "No document matched",
       "report": "Documents changed: {{docs}} · concepts created: {{nodes}}",
       "nothing": "Nothing to change: these files were already imported",
       "undo": "Undo the import",
       "undone": "Import undone",
       "sort": "Sort the new concepts"
-    }
+    },
+    "nameEmpty": "The name cannot be empty: the tag keeps its previous one.",
+    "nameTaken": "A tag called \"{{name}}\" already exists.",
+    "renameAnyway": "Rename anyway"
   }
 }

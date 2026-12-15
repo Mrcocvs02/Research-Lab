@@ -1,7 +1,7 @@
 {
   "vicinity": {
     "tab": "Vicinato",
-    "hint": "Clic su un lavoro: diventa il centro · Maiusc+clic: percorso fino a lui · Alt+←: indietro",
+    "hint": "Clic su un documento: diventa il centro · Maiusc+clic: percorso fino a lui · Alt+←: indietro",
     "crumbs": "Centri visitati",
     "history": "Cronologia",
     "back": "Indietro (Alt+←)",
@@ -11,18 +11,18 @@
     "widen": "Allarga",
     "fewer": "Mostra meno {{count}}",
     "narrow": "Restringi",
-    "nothingNew": "Niente di nuovo attorno a questi lavori.",
-    "capped": "Il vicinato contiene al più {{count}} lavori.",
-    "none": "Nessun lavoro con prove sufficienti attorno a questo.",
+    "nothingNew": "Niente di nuovo attorno a questi documenti.",
+    "capped": "Il vicinato contiene al più {{count}} documenti.",
+    "none": "Nessun documento con prove sufficienti attorno a questo.",
     "why": {
       "cites": "cita o è citato",
       "linked": "collegato da te",
       "similar": "simile {{value}}"
     },
     "path": {
-      "title": "Percorso fra due lavori",
+      "title": "Percorso fra due documenti",
       "start": "Percorso fino a…",
-      "pick": "Scegli il secondo lavoro (nella Mappa, nel Vicinato o in un elenco).",
+      "pick": "Scegli il secondo documento (nella Mappa, nel Vicinato o in un elenco).",
       "none": "Nessun percorso sopra la soglia",
       "wide": "Prova Ampia",
       "bridge": "Trova un ponte (fuori libreria)"

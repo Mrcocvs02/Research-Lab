@@ -161,6 +161,9 @@ export function restoreDocument(cur: DocumentRecord, entries: readonly ChangeEnt
   return parsed.data;
 }
 
+/** A change's summary without the Undo/Redo words that reverting it put in front. */
+export const baseSummary = (summary: string): string => summary.replace(/^(?:(?:Undo|Redo): )+/, '');
+
 export function restoreProject(cur: Project | null, entries: readonly ChangeEntry[], id: string, now: string): Project | null {
   let state: Rec | null = cur ? (structuredClone(cur) as unknown as Rec) : null;
   for (const e of entries) {
@@ -378,7 +381,8 @@ export class HistoryService {
           actor: g.actor,
           kind: d === 0 ? ('change' as const) : d % 2 === 1 ? ('undo' as const) : ('redo' as const),
           action,
-          summary: g.summary ?? describe(g),
+          // An undo or redo shows the change it reverts: `kind` already says which.
+          summary: d > 0 ? baseSummary(g.summary ?? describe(g)) : (g.summary ?? describe(g)),
           counts: {
             documents: new Set(g.entries.filter((e) => e.target.kind === 'document').map((e) => e.target.id)).size,
             taxonomy: g.entries.filter((e) => e.target.kind === 'taxonomy').length,
@@ -462,8 +466,10 @@ export class HistoryService {
 
     // 2. Apply, each write re-checked inside the store's queue for its file.
     const changeId = this.c.newChangeId();
-    const summary = clip(`${word}: ${g.summary ?? describe(g)}`);
-    const cs = store.withChange({ changeId, summary, undoOf: g.changeId });
+    // The log line says what was done ("Undo: X"); the answer says what it was done to ("X"), and the caller adds its own
+    // word. Reverting a revert names the first change again, so the words never pile up ("Redo: Undo: X").
+    const subject = baseSummary(g.summary ?? describe(g));
+    const cs = store.withChange({ changeId, summary: clip(`${word}: ${subject}`), undoOf: g.changeId });
     await inChunks(docs, 8, async (id) => {
       await cs.documents.update(id, (cur) => {
         if (!cur) throw conflict('A document', { id });
@@ -505,7 +511,7 @@ export class HistoryService {
       const infos: DocInfo[] = await this.c.docInfos(true);
       for (const id of docsWithAnyTag(infos, affectedNodeIds(taxBefore, taxAfter))) reindex.add(id);
     }
-    return { target: g.changeId, changeId, summary, documentsChanged: docs.length, docIds: docs, reindex: [...reindex], touched: { documents: docs.length > 0, taxonomy: taxEntries.length > 0, projects: projEntries.size > 0 } };
+    return { target: g.changeId, changeId, summary: subject, documentsChanged: docs.length, docIds: docs, reindex: [...reindex], touched: { documents: docs.length > 0, taxonomy: taxEntries.length > 0, projects: projEntries.size > 0 } };
   }
 }
 

@@ -14,6 +14,7 @@ import { useNotify } from '../../lib/notify';
 import { useReader } from '../../lib/reader';
 import { rl } from '../../lib/rl';
 import { RlError } from '../../lib/rl-error';
+import { findSameName } from '../../lib/validate';
 import { useApp } from '../../state/app-context';
 import { safeText } from '../library/safeText';
 import { addColumn, cellState, defaultColumns, editCell, emptyRows, hasStar, missingCells, pruneRows } from './model';
@@ -329,11 +330,15 @@ function SaveDialog({ onCancel, onSave, title }: { onCancel(): void; onSave(proj
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const fresh = pick === '__new';
+  const newName = (name.trim() || title).slice(0, 120);
+  // A new project may not take the name of one in the list: that one is picked above instead.
+  const same = fresh && projects ? findSameName(newName, projects, (p) => p.name) : undefined;
   const go = async () => {
+    if (same) return;
     setBusy(true);
     try {
       if (fresh) {
-        const p = await rl.invoke('projects:create', { name: (name.trim() || title).slice(0, 120) });
+        const p = await rl.invoke('projects:create', { name: newName });
         await onSave(p.project.id, p.project.name);
       } else await onSave(pick, projects?.find((p) => p.id === pick)?.name ?? '');
     } catch (e) {
@@ -362,12 +367,17 @@ function SaveDialog({ onCancel, onSave, title }: { onCancel(): void; onSave(proj
             <input value={name} maxLength={120} placeholder={title} onChange={(e) => setName(e.target.value)} data-testid="compare-save-name" />
           </label>
         )}
+        {same && (
+          <p className="field-error" role="alert" data-testid="compare-save-taken">
+            {t('compare.nameTaken', { name: safeText(same.name) })}
+          </p>
+        )}
       </div>
       <div className="actions dlg-foot">
         <button type="button" onClick={onCancel}>
           {t('common.cancel')}
         </button>
-        <button type="button" className="primary" disabled={busy || projects === null} onClick={() => void go()} data-testid="compare-save-confirm">
+        <button type="button" className="primary" disabled={busy || projects === null || !!same} onClick={() => void go()} data-testid="compare-save-confirm">
           {t('compare.save')}
         </button>
       </div>

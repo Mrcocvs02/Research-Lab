@@ -43,7 +43,10 @@
       "missing": "Mancanti",
       "failedHint": "Il testo non si legge: si cercano per nome.",
       "more": "e altri {{count}}",
-      "truncated": "L'elenco è parziale: i conteggi sono completi."
+      "truncated": "L'elenco è parziale: i conteggi sono completi.",
+      "skipped": "Lasciati fuori",
+      "skippedHint": "Non sono documenti della libreria: il motivo è accanto a ogni file.",
+      "skippedEmpty": "file vuoto"
     },
     "addMenu": {
       "more": "Altri modi per aggiungere",
@@ -108,6 +111,6 @@
     "minWeightHint": "I conteggi dei tag contano i risultati a qualsiasi peso.",
     "minWeightChip": "Peso ≥ {{value}}",
     "hitWeight": "Tag {{value}}",
-    "hitWeightTitle": "Rilevanza del tag cercato in questo paper: {{step}} ({{value}})"
+    "hitWeightTitle": "Rilevanza del tag cercato in questo documento: {{step}} ({{value}})"
   }
 }

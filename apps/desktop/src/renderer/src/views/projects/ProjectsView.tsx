@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Channels, ResponseOf } from '@rl/core';
 import { Button } from '../../components/Button';
@@ -14,6 +14,8 @@ import { errorMessage } from '../../lib/errors';
 import { useChangeVersion, useLibraryEvents } from '../../lib/events';
 import { useNav } from '../../lib/nav';
 import { useNotify } from '../../lib/notify';
+import { useSingleFlight } from '../../lib/singleFlight';
+import { findSameName } from '../../lib/validate';
 import { rl } from '../../lib/rl';
 import { useApp } from '../../state/app-context';
 import { safeText } from '../library/safeText';
@@ -74,16 +76,29 @@ function ProjectRow({ p, onOpen }: { p: Summary; onOpen(): void }) {
   );
 }
 
-/** The popover behind "+ New project": a name, Project or Collection with a sentence for each, and Create. */
+/** The popover behind "+ New project": a name, Project or Collection with a sentence for each, and Create. A name already
+ * taken (archived projects included) is refused, and a double click creates one project. */
 function NewProject({ anchor, open, onClose, onCreated }: { anchor: RefObject<HTMLElement | null>; open: boolean; onClose(): void; onCreated(id: string): void }) {
   const { t } = useTranslation();
   const { invalidate } = useLibraryEvents();
   const { reportError } = useNotify();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Kind>('project');
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
+  const [taken, setTaken] = useState<Summary[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    rl.invoke('projects:list', { includeArchived: true }).then(
+      (r) => alive && setTaken(r.items),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+  const same = findSameName(name, taken, (p) => p.name);
+  const [create, busy] = useSingleFlight(async () => {
+    if (!name.trim() || same) return;
     try {
       const r = await rl.invoke('projects:create', { name: name.trim(), kind });
       setName('');
@@ -93,13 +108,25 @@ function NewProject({ anchor, open, onClose, onCreated }: { anchor: RefObject<HT
     } catch (err) {
       reportError(err);
     }
-  };
+  });
   return (
     <Popover anchor={anchor} open={open} onClose={onClose} label={t('projects.new')} width={340} placement="bottom-end">
-      <form className="project-create" onSubmit={(e) => void create(e)} data-testid="project-create-form">
+      <form
+        className="project-create"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+        data-testid="project-create-form"
+      >
         <div className="field">
           <label htmlFor="project-new-name">{t('projects.name')}</label>
-          <input id="project-new-name" type="text" autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="project-create-name" />
+          <input id="project-new-name" type="text" autoFocus value={name} maxLength={200} aria-invalid={same ? true : undefined} aria-describedby={same ? 'project-new-taken' : undefined} onChange={(e) => setName(e.target.value)} data-testid="project-create-name" />
+          {same && (
+            <p id="project-new-taken" className="field-error" role="alert" data-testid="project-create-taken">
+              {t(same.status === 'archived' ? 'projects.nameTakenArchived' : 'projects.nameTaken', { name: safeText(same.name) })}
+            </p>
+          )}
         </div>
         <Segmented<Kind>
           label={t('projects.kindLabel')}
@@ -114,7 +141,7 @@ function NewProject({ anchor, open, onClose, onCreated }: { anchor: RefObject<HT
           {t(`projects.kindHint.${kind}`)}
         </p>
         <div className="project-create__foot">
-          <Button type="submit" variant="primary" disabled={!name.trim()} data-testid="project-create">
+          <Button type="submit" variant="primary" busy={busy} disabled={!name.trim() || !!same} data-testid="project-create">
             {t('projects.create')}
           </Button>
         </div>

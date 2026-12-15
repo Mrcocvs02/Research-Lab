@@ -511,6 +511,23 @@ describe('LibraryView: taxonomy manager', () => {
     await waitFor(() => expect(lib.state.nodes.find((n) => n.id === 'statistics')?.implies).toEqual(['methods']));
   });
 
+  it('a rename to an empty name is refused with a reason; to a taken name it asks, and offers the merge', async () => {
+    const lib = setup({ nodes: [node('a', 'Alpha'), node('b', 'Machine learning')] });
+    await open();
+    fireEvent.click(treeItem('a'));
+    const label = await screen.findByTestId('node-label');
+    fireEvent.change(label, { target: { value: '   ' } });
+    fireEvent.blur(label);
+    expect((await screen.findByTestId('node-label-error')).textContent).toBeTruthy();
+    fireEvent.change(label, { target: { value: 'machine  LEARNING' } });
+    fireEvent.blur(label);
+    await screen.findByTestId('rename-taken');
+    expect(screen.queryByTestId('node-label-error')).toBeNull();
+    expect(lib.state.nodes.find((n) => n.id === 'a')?.label).toBe('Alpha');
+    fireEvent.click(screen.getByTestId('rename-taken-merge'));
+    await waitFor(() => expect(callsTo('taxonomy:apply').at(-1)?.ops).toEqual([{ op: 'merge', from: 'a', into: 'b' }]));
+  });
+
   it('moves a tag (parents editor) and refuses a cycle; a second parent is allowed', async () => {
     const lib = setup({ nodes: [node('a', 'A'), node('b', 'B', { parents: ['a'] }), node('c', 'C')] });
     await open();

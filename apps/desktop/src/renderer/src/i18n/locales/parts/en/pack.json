@@ -3,7 +3,7 @@
     "open": "Field vocabulary",
     "loading": "Loading…",
     "none": "No field vocabulary is available.",
-    "preview": "Recognises {{n}} of your {{tags}} tags · {{p}} of {{total}} papers have a field topic",
+    "preview": "Recognises {{n}} of your {{tags}} tags · {{p}} of {{total}} documents have a field topic",
     "conflicts_one": "{{count}} conflict",
     "conflicts_other": "{{count}} conflicts",
     "suggest": "A field vocabulary seems to fit your library: \"{{name}}\"",
@@ -66,13 +66,13 @@
   },
   "macro": {
     "title": "Macro-areas of {{family}}",
-    "noteLead": "The papers' tags do not change",
+    "noteLead": "The documents' tags do not change",
     "noteRest": ": only where they sit in the tree (filters, Vocabulary, blocks). One Undo puts everything back.",
     "stale": "The library changed since this proposal. Close the dialog and open it again.",
     "loading": "Looking for a better cut of the tree…",
     "none": {
       "fine": "The macro-areas are already fine",
-      "nocut": "No cut of the tree improves the blocks · move the unclear papers by hand"
+      "nocut": "No cut of the tree improves the blocks · move the unclear documents by hand"
     },
     "selectUnclear_one": "Select the unclear one ({{count}})",
     "selectUnclear_other": "Select the unclear ones ({{count}})",
@@ -85,18 +85,18 @@
       "largest": "the largest",
       "smallest": "the smallest"
     },
-    "split": "Too generic: on {{n}} of {{total}} papers",
-    "gather": "Together on {{n}} papers",
+    "split": "Too generic: on {{n}} of {{total}} documents",
+    "gather": "Together on {{n}} documents",
     "treeSplit": "\"{{name}}\" becomes a family of its own · {{kids}} rise to {{family}}",
     "treeGather": "New parent \"{{name}}\" above {{kids}}",
     "treeGatherPack": "New parent \"{{name}}\" above {{kids}} (from the field vocabulary)",
     "treeGatherExisting": "\"{{name}}\" (already in the tree) above {{kids}}",
     "nameLabel": "Name of the new parent",
     "nameNeeded": "Write a name for the new parent",
-    "cooc": "Grouped by co-occurrence: the papers appear together, but the topics may differ · unticked to begin with",
+    "cooc": "Grouped by co-occurrence: the documents appear together, but the topics may differ · unticked to begin with",
     "provisional": "{{a}} and {{b}}",
-    "pins_one": "{{count}} paper fixed on \"{{name}}\" returns automatic",
-    "pins_other": "{{count}} papers fixed on \"{{name}}\" return automatic",
+    "pins_one": "{{count}} document fixed on \"{{name}}\" returns automatic",
+    "pins_other": "{{count}} documents fixed on \"{{name}}\" return automatic",
     "apply_one": "Apply {{count}} move",
     "apply_other": "Apply {{count}} moves"
   }

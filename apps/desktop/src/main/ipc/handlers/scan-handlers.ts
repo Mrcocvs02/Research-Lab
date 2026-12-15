@@ -12,7 +12,7 @@ export const scanHandlers = (s: MainServices): DomainHandlers<'scan'> => ({
   // The report of the last finished scan, written by the library runtime; none yet (or unreadable): the empty report.
   'scan:report': async ({ libraryId }) => {
     const id = libraryId ?? (await s.settings.get()).activeLibraryId;
-    const empty: ScanReport = { finishedAt: null, summary: null, firstScan: false, added: [], changed: [], moved: [], missing: [], failed: [], truncated: false };
+    const empty: ScanReport = { finishedAt: null, summary: null, firstScan: false, added: [], changed: [], moved: [], missing: [], failed: [], skipped: [], truncated: false };
     if (!id) return empty;
     return readJsonFile(scanReportFile(s.localDataDir, id), scanReportSchema).catch(() => empty);
   },

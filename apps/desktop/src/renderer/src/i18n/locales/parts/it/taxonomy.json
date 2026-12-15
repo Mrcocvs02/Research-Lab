@@ -74,7 +74,7 @@
     "similar": "Simili ({{count}})",
     "tabs": "Gestione dei tag",
     "tabTree": "Albero",
-    "tabReview": "Da rivedere ({{count}})",
+    "tabReview": "Proposte ({{count}})",
     "only": "Mostro {{count}} tag del controllo.",
     "onlyClear": "Mostra tutti",
     "unsorted": "Da sistemare ({{count}})",
@@ -84,7 +84,7 @@
       "chip": {
         "dupes": "Doppioni",
         "twins": "Gemelli",
-        "singletons": "Tag su un solo lavoro",
+        "singletons": "Tag su un solo documento",
         "generic": "Troppo generici",
         "orphans": "Da sistemare",
         "multiparent": "Più genitori",
@@ -95,24 +95,24 @@
         "depth": "Poco profondo"
       },
       "hint": {
-        "dupes": "Concetti scritti in più modi: aprili nella lista da rivedere",
-        "twins": "Gruppi di tag sugli stessi lavori",
-        "singletons": "Tag su un solo lavoro (parole chiave escluse)",
-        "generic": "Tag su più della metà dei lavori: non distinguono",
+        "dupes": "Concetti scritti in più modi: aprili in Proposte",
+        "twins": "Gruppi di tag sugli stessi documenti",
+        "singletons": "Tag su un solo documento (parole chiave escluse)",
+        "generic": "Tag su più della metà dei documenti: non distinguono",
         "orphans": "Tag fuori da ogni famiglia",
         "multiparent": "Tag con più di un genitore",
-        "onevalue": "Lavori con 2 o più valori in una famiglia a un valore",
+        "onevalue": "Documenti con 2 o più valori in una famiglia a un valore",
         "styles": "Stili di nome diversi in uso",
         "metadata": "Tag che sono in realtà una rivista o uno stato di pubblicazione",
-        "unused": "Tag su nessun lavoro",
+        "unused": "Tag su nessun documento",
         "depth": "La famiglia a più valori più grande ha pochi livelli"
       }
     },
     "review": {
-      "title": "Proposte da rivedere",
+      "title": "Proposte sui tag",
       "undo": "Annulla",
       "show": "Mostra",
-      "empty": "Niente da rivedere.",
+      "empty": "Nessuna proposta sui tag.",
       "acceptSure": "Accetta le sicure ({{count}})",
       "kind": {
         "merge": "Doppioni",
@@ -143,7 +143,7 @@
         "underscore": "trattino basso",
         "case": "maiuscole",
         "long": "troppo lungo",
-        "promote": "usato su molti lavori"
+        "promote": "usato su molti documenti"
       },
       "keep": "Tieni",
       "parentOf": "Metti sotto",
@@ -158,10 +158,10 @@
         "status": "stato",
         "author": "autore"
       },
-      "papers_one": "{{count}} lavoro",
-      "papers_other": "{{count}} lavori",
-      "shared_one": "{{count}} lavoro in comune",
-      "shared_other": "{{count}} lavori in comune",
+      "papers_one": "{{count}} documento",
+      "papers_other": "{{count}} documenti",
+      "shared_one": "{{count}} documento in comune",
+      "shared_other": "{{count}} documenti in comune",
       "accept": {
         "merge": "Unisci",
         "twins": "Applica",
@@ -193,7 +193,7 @@
         "button": "✦ Chiedi conferma ({{count}})",
         "none": "Nessuna coppia incerta da chiedere",
         "title": "Conferma con Claude",
-        "what": "Verrebbero inviate a {{model}} {{count}} coppie incerte: solo i nomi dei tag con il percorso della famiglia e il numero di lavori, mai titoli o testi.",
+        "what": "Verrebbero inviate a {{model}} {{count}} coppie incerte: solo i nomi dei tag con il percorso della famiglia e il numero di documenti, mai titoli o testi.",
         "noPrice": "prezzo non noto",
         "cost": "Circa {{tokens}} token in ingresso · {{usd}}",
         "cap": "Si supererebbe il tetto di spesa: non viene inviato nulla.",
@@ -230,11 +230,11 @@
       "intro": {
         "1": "Grafie diverse dello stesso tag. Tutte spuntate.",
         "2": "Doppioni probabili: le probabili sono spuntate. Puoi chiedere conferma a Claude.",
-        "3": "Tag sugli stessi lavori: uniscili, spostali in Parole chiave o lasciali.",
+        "3": "Tag sugli stessi documenti: uniscili, spostali in Parole chiave o lasciali.",
         "4": "Metti ogni tag in una famiglia: trascinalo, oppure seleziona i tag e usa «Metti in…». Le proposte stanno già al loro posto come righe fantasma da confermare.",
         "5": "Nomi secondo la convenzione; il vecchio nome resta alias. I dati di pubblicazione diventano un campo."
       },
-      "stats": "{{tags}} tag · {{singletons}} su un solo lavoro · {{dupes}} concetti doppi · {{orphans}} da sistemare · profondità {{depth}}",
+      "stats": "{{tags}} tag · {{singletons}} su un solo documento · {{dupes}} concetti doppi · {{orphans}} da sistemare · profondità {{depth}}",
       "state": {
         "applied": "Questo passo è applicato.",
         "skipped": "Questo passo è stato saltato."
@@ -249,7 +249,7 @@
       "after": "Dopo",
       "stat": {
         "tags": "Tag",
-        "singletons": "Su un solo lavoro",
+        "singletons": "Su un solo documento",
         "dupeConcepts": "Concetti doppi",
         "orphans": "Da sistemare",
         "maxDepth": "Profondità"
@@ -260,8 +260,8 @@
         "merge": "doppione",
         "twins": "gemelli",
         "family": "vecchia famiglia in radice",
-        "onevalue": "un valore per lavoro",
-        "paper-type": "famiglia tipo di paper",
+        "onevalue": "un valore per documento",
+        "paper-type": "famiglia tipo di documento",
         "parent": "più genitori",
         "place": "posizione",
         "name": "nome",
@@ -269,14 +269,14 @@
         "generic": "valore generico"
       },
       "marked": "da guardare",
-      "remains": "alcuni lavori tengono il tag",
+      "remains": "alcuni documenti tengono il tag",
       "variant": "Scelta",
       "variants": {
         "default": "Proposta",
         "merge": "Unisci in uno",
         "keywords": "Sposta in Parole chiave",
         "leave": "Lascia",
-        "pick": "Un valore per lavoro",
+        "pick": "Un valore per documento",
         "many": "Consenti più valori",
         "topic": "Metti sotto Topic"
       },
@@ -309,7 +309,7 @@
     },
     "haiku": {
       "title": "Lascia decidere a Haiku",
-      "what": "Haiku decide le domande incerte (unire o no, quale nome tenere, quale genitore, coppie diverse). Riceve solo nomi, alias, conteggi e percorso di famiglia, mai il contenuto dei lavori. Le risposte sicure sono applicate in una sola modifica che si può annullare; quelle incerte restano a te, e le regole di prudenza valgono come sempre.",
+      "what": "Haiku decide le domande incerte (unire o no, quale nome tenere, quale genitore, coppie diverse). Riceve solo nomi, alias, conteggi e percorso di famiglia, mai il contenuto dei documenti. Le risposte sicure sono applicate in una sola modifica che si può annullare; quelle incerte restano a te, e le regole di prudenza valgono come sempre.",
       "send": "Invia e applica",
       "button": "Lascia decidere a Haiku ({{count}})",
       "autoHint": "Haiku riceve solo nomi e conteggi, entro i tetti di spesa.",
@@ -327,14 +327,14 @@
     "annot": {
       "open": "Importa annotazioni…",
       "title": "Importa annotazioni",
-      "hint": "File di annotazione (JSON) con i tag pesati di ogni paper, abbinati per id arXiv o DOI. Prima un'anteprima: non si scrive nulla finché non premi Importa.",
+      "hint": "File di annotazione (JSON) con i tag pesati di ogni documento, abbinati per id arXiv o DOI. Prima un'anteprima: non si scrive nulla finché non premi Importa.",
       "chooseFolder": "Scegli una cartella…",
       "chooseFile": "Scegli un file…",
       "files": "File letti: {{n}}",
-      "matched": "Paper abbinati: {{n}}",
+      "matched": "Documenti abbinati: {{n}}",
       "unmatched": "Non abbinati: {{n}}",
-      "noPaper": "nessun paper",
-      "manyPapers": "più paper",
+      "noPaper": "nessun documento",
+      "manyPapers": "più documenti",
       "invalid": "File non validi: {{n}}",
       "reason_json": "JSON non valido",
       "reason_schema": "non è un file di annotazione",
@@ -345,12 +345,15 @@
       "present": "Assegnazioni già presenti: {{n}} (restano come sono, con il loro peso)",
       "nodes": "Concetti nuovi: {{n}} (senza un tag più ampio vanno in Da sistemare)",
       "confirm": "Importa",
-      "noneMatched": "Nessun paper abbinato",
+      "noneMatched": "Nessun documento abbinato",
       "report": "Documenti cambiati: {{docs}} · concetti creati: {{nodes}}",
       "nothing": "Nulla da cambiare: questi file erano già stati importati",
       "undo": "Annulla l'importazione",
       "undone": "Importazione annullata",
       "sort": "Ordina i concetti nuovi"
-    }
+    },
+    "nameEmpty": "Il nome non può essere vuoto: il tag conserva quello di prima.",
+    "nameTaken": "Esiste già un tag chiamato \"{{name}}\".",
+    "renameAnyway": "Rinomina comunque"
   }
 }

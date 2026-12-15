@@ -83,6 +83,16 @@
     "data_skipped": "Data: read from the file",
     "conflict": "Sync conflict copy of “{{title}}”: made by a sync, usually ignored.",
     "conflictUntitled": "Sync conflict copy of an annotated document: made by a sync, usually ignored.",
-    "addAnyway": "Add anyway"
+    "addAnyway": "Add anyway",
+    "groupUnreadable": "Not readable",
+    "groupUnreadableHelp": "Found by the scan, but their text cannot be read: they are found only by name and data.",
+    "unreadable": "Text not readable: {{reason}}",
+    "unreadable_malformed": "damaged or invalid file",
+    "unreadable_encrypted": "password-protected file",
+    "unreadable_too-large": "file too large",
+    "unreadable_unsupported-format": "format not supported",
+    "unreadable_timeout": "reading took too long and was stopped",
+    "unreadable_crash": "the reader crashed on this file",
+    "unreadable_other": "unknown reason"
   }
 }

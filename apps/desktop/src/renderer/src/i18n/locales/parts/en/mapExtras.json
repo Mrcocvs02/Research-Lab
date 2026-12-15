@@ -3,7 +3,7 @@
     "title": "Reading",
     "onlyUnread": "Unread only",
     "next": "Next to read",
-    "none": "You have read every linked paper above the threshold",
+    "none": "You have read every linked document above the threshold",
     "noneHint": "Try Wide",
     "legendStudy": "Studying",
     "legendRead": "Read",
@@ -20,19 +20,19 @@
       "fromSimilar": "similar {{e}} to \"{{title}}\"",
       "fromRead": "{{text}}, which you have read",
       "via": "Two steps from \"{{from}}\", through \"{{via}}\"",
-      "central": "The best connected paper of the map"
+      "central": "The best connected document of the map"
     }
   },
   "mapGaps": {
     "title": "Isolated and bridges",
     "toggle": "Isolated and bridges",
     "count": "{{i}} isolated · {{p}} unlinked pairs",
-    "none": "No isolated paper and no pair of blocks without links",
+    "none": "No isolated document and no pair of blocks without links",
     "pair": "{{a}} ↔ {{b}} · no link on the map",
     "pairBridge": "Find a bridge between {{a}} and {{b}}",
     "bridge": "Find a bridge",
     "discover": "Discover from here",
-    "noBridge": "No paper to bridge to",
+    "noBridge": "No document to bridge to",
     "isolated": "Isolated: no link on the map",
     "needsBlocks": "Only with blocks"
   },

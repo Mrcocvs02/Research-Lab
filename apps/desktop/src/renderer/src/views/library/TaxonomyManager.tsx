@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TagProposal, TaxonomyNodeView } from '@rl/core';
 import { Button } from '../../components/Button';
@@ -11,7 +11,8 @@ import { errorMessage } from '../../lib/errors';
 import { useNav } from '../../lib/nav';
 import { rl } from '../../lib/rl';
 import { useNotify } from '../../lib/notify';
-import { splitLines } from '../../lib/validate';
+import { useSingleFlight } from '../../lib/singleFlight';
+import { findSameName, splitLines } from '../../lib/validate';
 import { safeText } from './safeText';
 import { TagChip, TagPicker } from './TagParts';
 import { canDelete, descendants, parentsAfterDrop, fold, flattenTree, impliesCycle, pathLabel, treeSections, wouldCycle, type TreeRow } from './taxonomyModel';
@@ -30,7 +31,7 @@ const AnnotationImport = lazyView(() => import('./tags/AnnotationImport'), ['tax
 
 export const PRESET_COLORS = ['#d9480f', '#e8590c', '#f08c00', '#2f9e44', '#0c8599', '#1971c2', '#4263eb', '#7048e8', '#ae3ec9', '#d6336c', '#868e96', '#495057'];
 
-function CommitText({ label, value, onCommit, testId, multiline }: { label: string; value: string; onCommit(v: string): void; testId: string; multiline?: boolean }) {
+function CommitText({ label, value, onCommit, testId, multiline, error }: { label: string; value: string; onCommit(v: string): void; testId: string; multiline?: boolean; error?: string | null }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -54,8 +55,15 @@ function CommitText({ label, value, onCommit, testId, multiline }: { label: stri
               commit();
             }
           }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-err` : undefined}
           data-testid={testId}
         />
+      )}
+      {error && (
+        <p id={`${id}-err`} className="field-error" role="alert" data-testid={`${testId}-error`}>
+          {error}
+        </p>
       )}
     </div>
   );
@@ -114,12 +122,33 @@ function NodeEditor({ node, proposals, onGone, onSelect }: { node: TaxonomyNodeV
   const [mergeInto, setMergeInto] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creating, setCreating] = useState(false);
+  // A rename that cannot go through as typed: an empty name (refused), or the name of another tag (asks first).
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [taken, setTaken] = useState<{ label: string; other: TaxonomyNodeView } | null>(null);
+  const [nameField, setNameField] = useState(0);
   const colorId = useId();
   useEffect(() => {
     setMergeInto(null);
     setConfirmDelete(false);
     setCreating(false);
+    setNameError(null);
+    setTaken(null);
   }, [node.id]);
+
+  const rename = (typed: string) => {
+    const label = typed.trim();
+    setTaken(null);
+    setNameError(label ? null : t('tax.nameEmpty'));
+    if (!label) return;
+    const other = findSameName(label, model.nodes.filter((n) => n.id !== node.id), (n) => n.label);
+    if (other) setTaken({ label, other });
+    else void apply([{ op: 'rename', id: node.id, label }]);
+  };
+  const keepName = () => {
+    setTaken(null);
+    setNameError(null);
+    setNameField((n) => n + 1);
+  };
 
   const blocked = useMemo(() => {
     const out = new Set<string>([node.id, ...descendants(model, node.id)]);
@@ -161,7 +190,26 @@ function NodeEditor({ node, proposals, onGone, onSelect }: { node: TaxonomyNodeV
       </p>
 
       <Fold id="name" title={t('tax.sectionName')} open>
-      <CommitText label={t('tax.label')} value={node.label} onCommit={(v) => v.trim() && void apply([{ op: 'rename', id: node.id, label: v.trim() }])} testId="node-label" />
+      <CommitText key={nameField} label={t('tax.label')} value={node.label} onCommit={rename} error={nameError} testId="node-label" />
+      {taken && (
+        <div className="confirm" role="alert" data-testid="rename-taken">
+          <p>{t('tax.nameTaken', { name: safeText(taken.other.label) })}</p>
+          {taken.other.status !== 'deprecated' && <p>{t('tax.mergeConfirm', { from: safeText(node.label), to: safeText(taken.other.label), count: node.counts.direct })}</p>}
+          <div className="actions">
+            <button type="button" onClick={keepName} data-testid="rename-taken-cancel">
+              {t('common.cancel')}
+            </button>
+            <button type="button" onClick={() => void apply([{ op: 'rename', id: node.id, label: taken.label }]).then(() => setTaken(null))} data-testid="rename-taken-anyway">
+              {t('tax.renameAnyway')}
+            </button>
+            {taken.other.status !== 'deprecated' && (
+              <button type="button" className="danger" onClick={() => void apply([{ op: 'merge', from: node.id, into: taken.other.id }]).then((r) => r && onSelect(taken.other.id))} data-testid="rename-taken-merge">
+                {t('tax.mergeDo')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="field">
         <span className="label" id={`${colorId}-l`}>
@@ -364,17 +412,13 @@ function NewNodeForm({ parent, onDone }: { parent: string | null; onDone(created
   const { t } = useTranslation();
   const { apply, labelOf } = useTaxonomy();
   const [label, setLabel] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!label.trim() || busy) return;
-    setBusy(true);
+  const [submit, busy] = useSingleFlight(async () => {
+    if (!label.trim()) return;
     const r = await apply([{ op: 'create', label: label.trim(), ...(parent ? { parents: [parent] } : {}) }]);
-    setBusy(false);
     if (r) onDone(r.created[0]?.id ?? null);
-  };
+  });
   return (
-    <form className="inline-form" onSubmit={(e) => void submit(e)} data-testid="new-node-form" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
+    <form className="inline-form" onSubmit={(e) => (e.preventDefault(), void submit())} data-testid="new-node-form" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
       <input type="text" autoFocus value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} aria-label={parent ? t('tax.newChildOf', { name: labelOf(parent) }) : t('tax.newTopLevel')} placeholder={parent ? t('tax.newChildOf', { name: labelOf(parent) }) : t('tax.newTopLevel')} data-testid="new-node-label" />
       <button type="submit" className="primary" disabled={busy || !label.trim()} data-testid="new-node-create">
         {t('tax.create')}
@@ -392,6 +436,12 @@ function TypesAndVenues() {
   const { view, apply } = useTaxonomy();
   const [type, setType] = useState('');
   const [venue, setVenue] = useState('');
+  const [addType] = useSingleFlight(async () => {
+    if (type.trim()) await apply([{ op: 'addType', label: type.trim() }]).then((r) => r && setType(''));
+  });
+  const [addVenue] = useSingleFlight(async () => {
+    if (venue.trim()) await apply([{ op: 'addVenue', name: venue.trim() }]).then((r) => r && setVenue(''));
+  });
   if (!view) return null;
   return (
     <details className="types-venues" data-testid="types-venues">
@@ -408,7 +458,7 @@ function TypesAndVenues() {
             className="inline-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (type.trim()) void apply([{ op: 'addType', label: type.trim() }]).then((r) => r && setType(''));
+              void addType();
             }}
           >
             <input type="text" value={type} maxLength={200} aria-label={t('tax.addType')} placeholder={t('tax.addType')} onChange={(e) => setType(e.target.value)} data-testid="add-type-input" />
@@ -428,7 +478,7 @@ function TypesAndVenues() {
             className="inline-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (venue.trim()) void apply([{ op: 'addVenue', name: venue.trim() }]).then((r) => r && setVenue(''));
+              void addVenue();
             }}
           >
             <input type="text" value={venue} maxLength={200} aria-label={t('tax.addVenue')} placeholder={t('tax.addVenue')} onChange={(e) => setVenue(e.target.value)} data-testid="add-venue-input" />
@@ -448,19 +498,15 @@ function NewFamilyForm({ onDone }: { onDone(createdId: string | null): void }) {
   const { apply } = useTaxonomy();
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<'many' | 'one'>('many');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!label.trim() || busy) return;
-    setBusy(true);
+  const [submit, busy] = useSingleFlight(async () => {
+    if (!label.trim()) return;
     const made = await apply([{ op: 'create', label: label.trim() }]);
     const id = made?.created[0]?.id;
     if (id) await apply([{ op: 'setFamily', id, family: kind }]);
-    setBusy(false);
     if (id) onDone(id);
-  };
+  });
   return (
-    <form className="inline-form" onSubmit={(e) => void submit(e)} onKeyDown={(e) => e.key === 'Escape' && onDone(null)} data-testid="tax-family-form">
+    <form className="inline-form" onSubmit={(e) => (e.preventDefault(), void submit())} onKeyDown={(e) => e.key === 'Escape' && onDone(null)} data-testid="tax-family-form">
       <input type="text" autoFocus value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} aria-label={t('tax.family.name')} placeholder={t('tax.family.name')} data-testid="tax-family-name" />
       <select value={kind} onChange={(e) => setKind(e.target.value as 'many' | 'one')} aria-label={t('tax.family.label')} data-testid="tax-family-kind-input">
         <option value="many">{t('tax.family.many')}</option>

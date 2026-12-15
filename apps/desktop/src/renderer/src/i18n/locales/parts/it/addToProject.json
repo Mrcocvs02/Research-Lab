@@ -9,6 +9,7 @@
     "noneYet": "Ancora nessun progetto. Creane uno qui sotto.",
     "newFromSelection": "Oppure creane uno nuovo",
     "createWith_one": "Crea con {{count}} documento",
-    "createWith_other": "Crea con {{count}} documenti"
+    "createWith_other": "Crea con {{count}} documenti",
+    "nameTakenPick": "Esiste già un progetto chiamato «{{name}}»: sceglilo nell’elenco qui sopra."
   }
 }

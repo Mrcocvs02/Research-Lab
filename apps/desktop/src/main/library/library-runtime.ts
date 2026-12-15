@@ -24,7 +24,7 @@ import {
 } from '@rl/core';
 import { atomicWriteJson } from '@rl/core/node';
 import { createOrganizer, type Organizer, type OrganizerStore, type QuoteOutcome } from '@rl/data';
-import { enrichFromExtraction } from './enrich.js';
+import { enrichFromExtraction, markReadable } from './enrich.js';
 import { buildIndexable, indexStamp, makeTaxonomyLookup, type TaxonomyLookup } from './indexable.js';
 import type { ExtractResult, IndexJob, LibraryWorker, RecordHost, RepairArgs } from './worker-protocol.js';
 
@@ -85,7 +85,7 @@ export interface RuntimeDeps {
   closeTimeoutMs?: number;
 }
 
-const emptySummary = (): ScanSummary => ({ added: 0, changed: 0, moved: 0, missing: 0, unchanged: 0, extracted: 0, failed: 0 });
+const emptySummary = (): ScanSummary => ({ added: 0, changed: 0, moved: 0, missing: 0, unchanged: 0, extracted: 0, failed: 0, skipped: 0 });
 const abortError = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
 const isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError';
 
@@ -472,6 +472,7 @@ export class LibraryRuntime {
       summary.moved = result.moved.length;
       summary.missing = result.missing.length;
       summary.unchanged = result.unchanged;
+      summary.skipped = result.errors.length;
       touchedDocs = [...result.changed.map((c) => c.docId), ...result.moved.map((m) => m.docId), ...result.missing, ...result.restored, ...result.duplicates.map((d) => d.docId)];
       if (result.errors.length > 0) log.warn('some files or folders could not be scanned', { count: result.errors.length });
       report = {
@@ -483,6 +484,7 @@ export class LibraryRuntime {
         moved: result.moved.map((m) => m.docId),
         missing: result.missing,
         failed: [],
+        skipped: result.errors,
         truncated: false,
       };
       if (signal.aborted || result.cancelled) throw abortError();
@@ -504,9 +506,11 @@ export class LibraryRuntime {
         await guard('indexing the extracted text', rec.id, async () => {
           const meta = res.ok ? res.meta : undefined;
           const before = (await store.documents.get(rec.id)) ?? rec;
-          const current: DocumentRecord = enrichFromExtraction(before, meta)
-            ? await store.documents.update(rec.id, (c) => enrichFromExtraction(c ?? before, meta) ?? c ?? before)
-            : before;
+          const patch = (c: DocumentRecord): DocumentRecord => {
+            const e = enrichFromExtraction(c, meta) ?? c;
+            return markReadable(e, res) ?? e;
+          };
+          const current: DocumentRecord = patch(before) !== before ? await store.documents.update(rec.id, (c) => patch(c ?? before)) : before;
           const doc = await buildIndexable(store, taxonomy, current, res.ok ? { abstract: meta?.abstract } : undefined);
           const job: IndexJob = res.ok ? { doc, text: 'cache', hash: res.readHash ?? contentHashOf(rec) } : res.permanent ? { doc, text: 'empty', hash: contentHashOf(rec) } : { doc, text: 'keep' };
           await worker.index({ rootPath: this.d.rootPath, cacheDir: this.d.textCacheDir, jobs: [job] });
@@ -585,7 +589,7 @@ export class LibraryRuntime {
     if (!report) return;
     const cap = SCAN_LIMITS.reportIds;
     const lists = { ...report, failed: [...failed] as DocumentId[] };
-    const total = lists.added.length + lists.changed.length + lists.moved.length + lists.missing.length + lists.failed.length;
+    const total = lists.added.length + lists.changed.length + lists.moved.length + lists.missing.length + lists.failed.length + lists.skipped.length;
     if (targeted && total === 0) return;
     const out: ScanReport = { ...lists, finishedAt: this.nowIso(), summary, truncated: false };
     for (const k of ['added', 'changed', 'moved', 'missing', 'failed'] as const) {

@@ -43,7 +43,10 @@
       "missing": "Missing",
       "failedHint": "Their text cannot be read: they are searched by name.",
       "more": "and {{count}} more",
-      "truncated": "The list is partial: the counts are complete."
+      "truncated": "The list is partial: the counts are complete.",
+      "skipped": "Left out",
+      "skippedHint": "They are not documents of the library: the reason is next to each file.",
+      "skippedEmpty": "empty file"
     },
     "addMenu": {
       "more": "More ways to add",
@@ -108,6 +111,6 @@
     "minWeightHint": "Tag counts include the results at any weight.",
     "minWeightChip": "Weight ≥ {{value}}",
     "hitWeight": "Tag {{value}}",
-    "hitWeightTitle": "Relevance of the searched tag in this paper: {{step}} ({{value}})"
+    "hitWeightTitle": "Relevance of the searched tag in this document: {{step}} ({{value}})"
   }
 }

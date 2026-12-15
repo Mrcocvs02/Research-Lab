@@ -27,8 +27,8 @@
       "citeKeyHelp": "Used when references are exported or copied. Keys a document already has, assigned or imported, are never changed.",
       "citeKeyAuthorYear": "Author and year (smith2020)",
       "citeKeyAuthorYearTitle": "Author, year and a word of the title (smith2020attention)",
-      "paperNetwork": "Paper network",
-      "paperNetworkHelp": "What links papers in the Map. Automatic uses the concepts when 70 % of the papers have at least 3 tags, else the text. The network by concepts is computed once and then kept in a cache: it is computed again only when the tags or their weights change.",
+      "paperNetwork": "Document network",
+      "paperNetworkHelp": "What links documents in the Map. Automatic uses the concepts when 70 % of the documents have at least 3 tags, else the text. The network by concepts is computed once and then kept in a cache: it is computed again only when the tags or their weights change.",
       "paperNetworkAuto": "Automatic (recommended)",
       "paperNetworkTags": "By concepts (tags)",
       "paperNetworkText": "Text only"
@@ -145,7 +145,7 @@
       "noteTemplates": "Note templates|template literature placeholders markdown",
       "citeKeySchema": "Citation keys|bibtex ris csl references cite key author year",
       "experimental": "Experimental features|guide highlights margin beta labs",
-      "paperNetwork": "Paper network|map edges concepts tags similarity text links network"
+      "paperNetwork": "Document network|map edges concepts tags similarity text links network"
     },
     "search": {
       "label": "Search settings",
@@ -158,7 +158,7 @@
     },
     "intro": {
       "general": "Language, appearance and tips.",
-      "profile": "Who you are, to recognise your own papers.",
+      "profile": "Who you are, to recognise your own documents.",
       "library": "The libraries on this computer, and the settings of “{{name}}”."
     },
     "tips": {

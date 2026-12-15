@@ -86,8 +86,8 @@
     "hide": "Hide citations"
   },
   "similarPanel": {
-    "title": "Similar papers",
-    "show": "Show similar papers",
-    "hide": "Hide similar papers"
+    "title": "Similar documents",
+    "show": "Show similar documents",
+    "hide": "Hide similar documents"
   }
 }

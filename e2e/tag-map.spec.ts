@@ -91,7 +91,7 @@ test('Map with the paper network: overview without weak edges, weak ones around 
     const row = reasons.locator(`[data-testid="net-reason-row"][data-doc-id="${weak!.b}"]`);
     await expect(row).toHaveAttribute('data-strength', 'weak');
     const concept = row.getByTestId('net-reason-concept').first();
-    await expect(concept).toHaveAttribute('aria-label', /relevance \d\.\d here and \d\.\d in the other paper/);
+    await expect(concept).toHaveAttribute('aria-label', /relevance \d\.\d here and \d\.\d in the other document/);
     await expect(concept).toContainText(/\d\.\d · \d\.\d/);
     for (const s of await reasons.getByTestId('net-reason-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-strength')))) expect(['strong', 'moderate', 'weak']).toContain(s);
 

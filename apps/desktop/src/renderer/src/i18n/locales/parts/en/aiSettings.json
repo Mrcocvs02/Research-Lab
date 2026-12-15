@@ -20,7 +20,7 @@
       "sourcesNone": "Not included",
       "sourcesPaths": "Links to the files",
       "sourcesCopies": "Copies",
-      "presetCited": "Include cited papers",
+      "presetCited": "Include cited documents",
       "presetNotes": "Include notes",
       "presetAnnotations": "Include annotations",
       "presetDefaultName": "Preset {{n}}",

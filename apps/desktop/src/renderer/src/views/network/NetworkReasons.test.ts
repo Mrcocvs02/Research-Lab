@@ -43,12 +43,12 @@ describe('NetworkReasons (D-588)', () => {
     const rows = screen.getAllByTestId('net-reason-row');
     expect(rows.map((r) => [r.dataset['docId'], r.dataset['strength']])).toEqual([['s2', 'strong'], ['s1', 'strong'], ['m1', 'moderate'], ['w1', 'weak']]);
     const [anchored, other] = [rows[0]!, rows[1]!].map((r) => r.querySelector('[data-testid="net-reason-concept"]')!);
-    expect(anchored!.getAttribute('aria-label')).toBe('Quantum walks: relevance 1.0 here and 0.8 in the other paper; in 3 papers');
+    expect(anchored!.getAttribute('aria-label')).toBe('Quantum walks: relevance 1.0 here and 0.8 in the other document; in 3 documents');
     expect(anchored!.getAttribute('data-anchor')).toBe('true');
-    expect(anchored!.textContent).toBe('Quantum walks 1.0 · 0.8 · in 3 papers');
-    expect(screen.getByTestId('net-reasons-key').textContent).toBe('Numbers: relevance of the concept here · in the other paper');
+    expect(anchored!.textContent).toBe('Quantum walks 1.0 · 0.8 · in 3 documents');
+    expect(screen.getByTestId('net-reasons-key').textContent).toBe('Numbers: relevance of the concept here · in the other document');
     // "Here" is the paper of the panel, also when it is the target of the edge.
-    expect(other!.getAttribute('aria-label')).toBe('Spin chains: relevance 1.0 here and 0.6 in the other paper; in 3 papers');
+    expect(other!.getAttribute('aria-label')).toBe('Spin chains: relevance 1.0 here and 0.6 in the other document; in 3 documents');
     // The group heading says the strength: no badge repeats it on each row.
     expect(rows[0]!.querySelector('.badge')).toBeNull();
   });

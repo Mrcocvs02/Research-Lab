@@ -78,7 +78,9 @@
         "missing": "Il file {{file}} non c'è più.",
         "error": "Non riesco a scrivere il file {{file}}."
       }
-    }
+    },
+    "nameTaken": "Esiste già un progetto chiamato «{{name}}». Scegli un altro nome.",
+    "nameTakenArchived": "Esiste già un progetto archiviato chiamato «{{name}}»: ripristinalo da «Mostra gli archiviati» o scegli un altro nome."
   },
   "notes": {
     "label": "Note (Markdown)"
@@ -153,7 +155,7 @@
       "part_highlights": "Evidenziazioni chiave",
       "part_notes": "Note",
       "part_claims": "Affermazioni e prove",
-      "part_papers": "Paper aggiunti",
+      "part_papers": "Documenti aggiunti",
       "part_next": "Prossimi passi",
       "what": "Si inviano lo schema, le note e l'attività del periodo (titoli ed estratti; mai i PDF).",
       "ready": "Bozza ✦ del {{date}}: puoi modificarla",
@@ -266,8 +268,8 @@
     "propose": "✦ Proponi le assegnazioni…",
     "suggest": {
       "title": "Proponi le assegnazioni",
-      "what": "Si inviano i titoli delle sezioni e titolo e abstract di {{count}} paper (mai il testo del manoscritto).",
-      "nothing": "Niente da proporre: servono sezioni nel manoscritto e paper del progetto in cartelle abilitate.",
+      "what": "Si inviano i titoli delle sezioni e titolo e abstract di {{count}} documenti (mai il testo del manoscritto).",
+      "nothing": "Niente da proporre: servono sezioni nel manoscritto e documenti del progetto in cartelle abilitate.",
       "none": "Nessuna corrispondenza chiara.",
       "accept": "Accetta",
       "acceptAll": "Accetta tutte ({{count}})",
@@ -288,8 +290,8 @@
     "notePage": "Nota, p. {{n}}",
     "unassign": "Togli {{what}} dalla sezione",
     "count": {
-      "doc_one": "{{count}} paper",
-      "doc_other": "{{count}} paper",
+      "doc_one": "{{count}} documento",
+      "doc_other": "{{count}} documenti",
       "ann_one": "{{count}} evidenziazione",
       "ann_other": "{{count}} evidenziazioni",
       "note_one": "{{count}} nota",
@@ -300,7 +302,7 @@
       "claim_other": "{{count}} affermazioni"
     },
     "group": {
-      "doc": "Paper",
+      "doc": "Documento",
       "ann": "Evidenziazioni",
       "note": "Note",
       "claim": "Affermazioni"
@@ -321,7 +323,7 @@
     "matrixLabel": "Fonti per sezione",
     "matrixEmpty": "Niente da mostrare.",
     "cell": {
-      "direct": "paper assegnato",
+      "direct": "documento assegnato",
       "indirect": "solo tramite evidenziazioni, note o affermazioni",
       "empty": "niente assegnato"
     },

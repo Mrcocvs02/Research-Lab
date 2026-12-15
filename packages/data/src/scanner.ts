@@ -459,6 +459,12 @@ export function createScannerImpl(opts: ScannerOptions = {}): Scanner {
           if (aid) {
             await write(aid, (cur) => ({ ...cur, aliasPaths: cur.aliasPaths.filter((a) => pathKey(a) !== pathKey(f.rel)), updatedAt: nowIso }));
           }
+          // An empty file has no content to keep: as a document it would only share the one empty hash with
+          // every other empty file and turn into a copy of it. Report it instead.
+          if (f.size === 0) {
+            addError(f.rel, 'empty file');
+            return;
+          }
           const yid = byHash.get(h);
           const y = yid ? docs.get(yid) : undefined;
           if (y) {

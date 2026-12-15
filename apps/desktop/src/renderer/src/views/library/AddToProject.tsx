@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PROJECT_LIMITS, type Channels, type ResponseOf } from '@rl/core';
 import { Dialog } from '../../components/Dialog';
@@ -7,6 +7,7 @@ import { errorMessage } from '../../lib/errors';
 import { useLibraryEvents } from '../../lib/events';
 import { useNotify } from '../../lib/notify';
 import { rl } from '../../lib/rl';
+import { findSameName } from '../../lib/validate';
 import { safeText } from './safeText';
 
 type Summary = ResponseOf<Channels, 'projects:list'>['items'][number];
@@ -21,6 +22,7 @@ export function AddToProject({ docIds, onClose }: { docIds: string[]; onClose():
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'project' | 'collection'>('project');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   // More documents than any project can hold: said here, before anything is sent (the server refuses it too).
   const tooMany = docIds.length > PROJECT_LIMITS.members;
 
@@ -52,9 +54,10 @@ export function AddToProject({ docIds, onClose }: { docIds: string[]; onClose():
     }
   };
 
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || tooMany) return;
+  const same = projects ? findSameName(name, projects, (p) => p.name) : undefined;
+  const create = async () => {
+    if (!name.trim() || tooMany || same || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const r = await rl.invoke('projects:create', { name: name.trim(), kind, docIds });
@@ -62,6 +65,7 @@ export function AddToProject({ docIds, onClose }: { docIds: string[]; onClose():
     } catch (err) {
       reportError(err);
       setBusy(false);
+      busyRef.current = false;
     }
   };
 
@@ -88,11 +92,22 @@ export function AddToProject({ docIds, onClose }: { docIds: string[]; onClose():
           ))}
         </ul>
       )}
-      <form className="inline-form stacked" onSubmit={(e) => void create(e)}>
+      <form
+        className="inline-form stacked"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+      >
         <h3>{t('projects.newFromSelection')}</h3>
         <div className="field">
           <label htmlFor="new-project-name">{t('projects.name')}</label>
           <input id="new-project-name" type="text" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="new-project-name" />
+          {same && (
+            <p className="field-error" role="alert" data-testid="new-project-taken">
+              {t('projects.nameTakenPick', { name: safeText(same.name) })}
+            </p>
+          )}
         </div>
         <div className="radio-row" role="radiogroup" aria-label={t('projects.kindLabel')}>
           {(['project', 'collection'] as const).map((k) => (
@@ -106,7 +121,7 @@ export function AddToProject({ docIds, onClose }: { docIds: string[]; onClose():
           <button type="button" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="submit" className="primary" disabled={busy || tooMany || !name.trim()} data-testid="create-project-with-selection">
+          <button type="submit" className="primary" disabled={busy || tooMany || !name.trim() || !!same} data-testid="create-project-with-selection">
             {t('projects.createWith', { count: docIds.length })}
           </button>
         </div>

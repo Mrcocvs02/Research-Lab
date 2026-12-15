@@ -44,6 +44,7 @@
       "data": "Data",
       "results": "Results",
       "limits": "Limits"
-    }
+    },
+    "nameTaken": "A project called “{{name}}” already exists: pick it in the list or change the name."
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TagProposal, TaxonomyNodeView } from '@rl/core';
 import { Button } from '../../components/Button';
@@ -11,6 +11,7 @@ import { errorMessage } from '../../lib/errors';
 import { useNav } from '../../lib/nav';
 import { rl } from '../../lib/rl';
 import { useNotify } from '../../lib/notify';
+import { useSingleFlight } from '../../lib/singleFlight';
 import { splitLines } from '../../lib/validate';
 import { safeText } from './safeText';
 import { TagChip, TagPicker } from './TagParts';
@@ -364,17 +365,13 @@ function NewNodeForm({ parent, onDone }: { parent: string | null; onDone(created
   const { t } = useTranslation();
   const { apply, labelOf } = useTaxonomy();
   const [label, setLabel] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!label.trim() || busy) return;
-    setBusy(true);
+  const [submit, busy] = useSingleFlight(async () => {
+    if (!label.trim()) return;
     const r = await apply([{ op: 'create', label: label.trim(), ...(parent ? { parents: [parent] } : {}) }]);
-    setBusy(false);
     if (r) onDone(r.created[0]?.id ?? null);
-  };
+  });
   return (
-    <form className="inline-form" onSubmit={(e) => void submit(e)} data-testid="new-node-form" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
+    <form className="inline-form" onSubmit={(e) => (e.preventDefault(), void submit())} data-testid="new-node-form" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
       <input type="text" autoFocus value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} aria-label={parent ? t('tax.newChildOf', { name: labelOf(parent) }) : t('tax.newTopLevel')} placeholder={parent ? t('tax.newChildOf', { name: labelOf(parent) }) : t('tax.newTopLevel')} data-testid="new-node-label" />
       <button type="submit" className="primary" disabled={busy || !label.trim()} data-testid="new-node-create">
         {t('tax.create')}
@@ -392,6 +389,12 @@ function TypesAndVenues() {
   const { view, apply } = useTaxonomy();
   const [type, setType] = useState('');
   const [venue, setVenue] = useState('');
+  const [addType] = useSingleFlight(async () => {
+    if (type.trim()) await apply([{ op: 'addType', label: type.trim() }]).then((r) => r && setType(''));
+  });
+  const [addVenue] = useSingleFlight(async () => {
+    if (venue.trim()) await apply([{ op: 'addVenue', name: venue.trim() }]).then((r) => r && setVenue(''));
+  });
   if (!view) return null;
   return (
     <details className="types-venues" data-testid="types-venues">
@@ -408,7 +411,7 @@ function TypesAndVenues() {
             className="inline-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (type.trim()) void apply([{ op: 'addType', label: type.trim() }]).then((r) => r && setType(''));
+              void addType();
             }}
           >
             <input type="text" value={type} maxLength={200} aria-label={t('tax.addType')} placeholder={t('tax.addType')} onChange={(e) => setType(e.target.value)} data-testid="add-type-input" />
@@ -428,7 +431,7 @@ function TypesAndVenues() {
             className="inline-form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (venue.trim()) void apply([{ op: 'addVenue', name: venue.trim() }]).then((r) => r && setVenue(''));
+              void addVenue();
             }}
           >
             <input type="text" value={venue} maxLength={200} aria-label={t('tax.addVenue')} placeholder={t('tax.addVenue')} onChange={(e) => setVenue(e.target.value)} data-testid="add-venue-input" />
@@ -448,19 +451,15 @@ function NewFamilyForm({ onDone }: { onDone(createdId: string | null): void }) {
   const { apply } = useTaxonomy();
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<'many' | 'one'>('many');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!label.trim() || busy) return;
-    setBusy(true);
+  const [submit, busy] = useSingleFlight(async () => {
+    if (!label.trim()) return;
     const made = await apply([{ op: 'create', label: label.trim() }]);
     const id = made?.created[0]?.id;
     if (id) await apply([{ op: 'setFamily', id, family: kind }]);
-    setBusy(false);
     if (id) onDone(id);
-  };
+  });
   return (
-    <form className="inline-form" onSubmit={(e) => void submit(e)} onKeyDown={(e) => e.key === 'Escape' && onDone(null)} data-testid="tax-family-form">
+    <form className="inline-form" onSubmit={(e) => (e.preventDefault(), void submit())} onKeyDown={(e) => e.key === 'Escape' && onDone(null)} data-testid="tax-family-form">
       <input type="text" autoFocus value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} aria-label={t('tax.family.name')} placeholder={t('tax.family.name')} data-testid="tax-family-name" />
       <select value={kind} onChange={(e) => setKind(e.target.value as 'many' | 'one')} aria-label={t('tax.family.label')} data-testid="tax-family-kind-input">
         <option value="many">{t('tax.family.many')}</option>

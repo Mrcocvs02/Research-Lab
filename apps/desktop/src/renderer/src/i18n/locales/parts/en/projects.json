@@ -78,7 +78,9 @@
         "missing": "The file {{file}} is gone.",
         "error": "The file {{file}} could not be written."
       }
-    }
+    },
+    "nameTaken": "A project called “{{name}}” already exists. Choose another name.",
+    "nameTakenArchived": "An archived project is already called “{{name}}”: restore it from “Show archived” or choose another name."
   },
   "notes": {
     "label": "Notes (Markdown)"

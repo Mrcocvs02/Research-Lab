@@ -78,7 +78,9 @@
         "missing": "Il file {{file}} non c'è più.",
         "error": "Non riesco a scrivere il file {{file}}."
       }
-    }
+    },
+    "nameTaken": "Esiste già un progetto chiamato «{{name}}». Scegli un altro nome.",
+    "nameTakenArchived": "Esiste già un progetto archiviato chiamato «{{name}}»: ripristinalo da «Mostra gli archiviati» o scegli un altro nome."
   },
   "notes": {
     "label": "Note (Markdown)"

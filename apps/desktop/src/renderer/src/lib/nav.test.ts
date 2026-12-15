@@ -22,7 +22,7 @@ describe('one history with the steps of a view (D-633)', () => {
     act(() => result.current.navigate({ view: 'map' }));
     // The Map has three steps (Overview, Whole network, a paper), at the last one.
     let at = 2;
-    const publish = () => result.current.setInner({ canBack: at > 0, canForward: at < 2, back: () => (at--, publish()), forward: () => (at++, publish()) });
+    const publish = (): void => result.current.setInner({ canBack: at > 0, canForward: at < 2, back: () => (at--, publish()), forward: () => (at++, publish()) });
     act(publish);
     expect(result.current.canBack).toBe(true);
     act(() => result.current.back());

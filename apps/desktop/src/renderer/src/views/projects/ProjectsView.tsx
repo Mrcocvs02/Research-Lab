@@ -38,8 +38,29 @@ function Progress({ counts }: { counts: Summary['counts'] }) {
   );
 }
 
+/**
+ * The list as a tree (D-646): each project right after its parent, indented one level more; children by name. A project whose parent is
+ * not in the list (archived and hidden) is a root. The roots keep the order of the list.
+ */
+export function nestProjects<T extends { id: string; name: string; parentId?: string | undefined }>(items: readonly T[]): Array<{ p: T; depth: number }> {
+  const ids = new Set(items.map((p) => p.id));
+  const kids = new Map<string, T[]>();
+  for (const p of items) if (p.parentId && ids.has(p.parentId) && p.parentId !== p.id) (kids.get(p.parentId) ?? kids.set(p.parentId, []).get(p.parentId)!).push(p);
+  const out: Array<{ p: T; depth: number }> = [];
+  const seen = new Set<string>();
+  const walk = (p: T, depth: number) => {
+    if (seen.has(p.id)) return;
+    seen.add(p.id);
+    out.push({ p, depth });
+    for (const k of [...(kids.get(p.id) ?? [])].sort((a, b) => a.name.localeCompare(b.name))) walk(k, depth + 1);
+  };
+  for (const p of items) if (!p.parentId || !ids.has(p.parentId) || p.parentId === p.id) walk(p, 0);
+  for (const p of items) walk(p, 0); // a cycle in a hand-edited file: shown flat, never lost
+  return out;
+}
+
 /** A row of 56 px: name, kind, documents and last change; the actions are Open (the name) and the menu. */
-function ProjectRow({ p, onOpen }: { p: Summary; onOpen(): void }) {
+function ProjectRow({ p, depth = 0, onOpen }: { p: Summary; depth?: number; onOpen(): void }) {
   const { t, i18n } = useTranslation();
   const { invalidate } = useLibraryEvents();
   const { reportError } = useNotify();
@@ -54,12 +75,12 @@ function ProjectRow({ p, onOpen }: { p: Summary; onOpen(): void }) {
     }
   };
   return (
-    <li className={archived ? 'project-row archived' : 'project-row'} data-testid="project-row" data-project-id={p.id} data-status={p.status}>
+    <li className={archived ? 'project-row archived' : 'project-row'} data-testid="project-row" data-project-id={p.id} data-status={p.status} data-depth={depth} style={depth > 0 ? { paddingInlineStart: 12 + depth * 20 } : undefined}>
       <div className="project-row__main">
         <button type="button" className="link project-name" onClick={onOpen} data-testid="project-open">
           {safeText(p.name)}
         </button>
-        <span className="project-row__kind">{t(`projects.kind.${p.kind}`)}</span>
+        <span className="project-row__kind">{t(p.origin === 'folder' ? 'projects.kind.folder' : `projects.kind.${p.kind}`)}</span>
         {p.status !== 'active' && <Chip kind="status">{t(`projects.status.${p.status}`)}</Chip>}
         <time className="project-row__date" dateTime={p.updatedAt} title={t('projects.updated')}>
           {new Date(p.updatedAt).toLocaleDateString(i18n.language)}
@@ -222,9 +243,10 @@ export function ProjectsView() {
         </div>
       )}
       <ul className="project-list" data-testid="projects-list">
-        {items?.map((p) => (
-          <ProjectRow key={p.id} p={p} onOpen={() => open(p.id)} />
-        ))}
+        {items &&
+          nestProjects(items).map(({ p, depth }) => (
+            <ProjectRow key={p.id} p={p} depth={depth} onOpen={() => open(p.id)} />
+          ))}
       </ul>
     </div>
   );

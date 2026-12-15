@@ -441,7 +441,8 @@
     "kindLabel": "Kind",
     "kind": {
       "project": "Project",
-      "collection": "Collection"
+      "collection": "Collection",
+      "folder": "Folder"
     }
   },
   "notes": {

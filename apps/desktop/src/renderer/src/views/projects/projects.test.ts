@@ -15,7 +15,7 @@ import { ExportProbe } from '../../testing/exportProbe';
 import { makeDocs, memoryLibrary } from '../../testing/memoryLibrary';
 import { callsTo, emitEvent, memoryBackend, setHandlers } from '../../testing/mockRl';
 import { moveItem, notInPlan, planProgress, sortPlan, toRequestItems, type PlanItemView } from './readingPlan';
-import { ProjectsView } from './ProjectsView';
+import { nestProjects, ProjectsView } from './ProjectsView';
 
 vi.mock('../../lib/rl', async () => (await import('../../testing/mockRl')).rlModule);
 
@@ -274,5 +274,22 @@ describe('ProjectDetailView: header, menu and adding documents', () => {
     await waitFor(() => expect(lib.state.projects[0]?.members.map((m) => m.docId).sort()).toEqual([docs[0]!.docId, docs[2]!.docId].sort()));
     await waitFor(() => expect(screen.queryByTestId('add-documents')).toBeNull());
     await waitFor(() => expect(screen.getAllByTestId('member-row')).toHaveLength(2));
+  });
+});
+
+describe('nestProjects (D-646)', () => {
+  it('puts each project after its parent, one level deeper, children by name; a missing parent makes a root', () => {
+    const items = [
+      { id: 'b', name: 'B' },
+      { id: 'a', name: 'A' },
+      { id: 'a2', name: 'Z', parentId: 'a' },
+      { id: 'a1', name: 'Y', parentId: 'a' },
+      { id: 'a11', name: 'X', parentId: 'a1' },
+      { id: 'lost', name: 'L', parentId: 'gone' },
+    ];
+    expect(nestProjects(items).map(({ p, depth }) => `${p.id}:${depth}`)).toEqual(['b:0', 'a:0', 'a1:1', 'a11:2', 'a2:1', 'lost:0']);
+  });
+  it('never loses a project caught in a cycle', () => {
+    expect(nestProjects([{ id: 'x', name: 'X', parentId: 'y' }, { id: 'y', name: 'Y', parentId: 'x' }])).toHaveLength(2);
   });
 });

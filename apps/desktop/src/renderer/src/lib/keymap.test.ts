@@ -59,6 +59,14 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(press('f', { ctrlKey: true }), eff, 'global')).toBeNull();
     expect(resolveShortcut(press('f', { ctrlKey: true }), eff, 'reader')).toBe('reader.find');
   });
+  it('Ctrl+Y is redo and Ctrl+Z undo, with Caps Lock too', () => {
+    const eff = effectiveShortcuts([]);
+    expect(resolveShortcut(press('y', { ctrlKey: true }), eff, 'global')).toBe('history.redo');
+    expect(resolveShortcut(press('Y', { ctrlKey: true }), eff, 'global')).toBe('history.redo');
+    expect(resolveShortcut(press('z', { ctrlKey: true }), eff, 'global')).toBe('history.undo');
+    // Ctrl+Shift+Z is redo through its own listener (lib/history.tsx), never undo here.
+    expect(resolveShortcut(press('Z', { ctrlKey: true, shiftKey: true }), eff, 'global')).toBeNull();
+  });
   it('follows an override and a disabled command', () => {
     const eff = effectiveShortcuts([
       { id: 'palette.open', accelerator: 'Ctrl+P' },

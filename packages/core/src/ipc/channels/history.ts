@@ -11,7 +11,7 @@ export const historyItemSchema = z.object({
   kind: z.enum(['change', 'undo', 'redo']),
   /** Machine-readable action (`tags.update`, `taxonomy.update`, `document.fields`, `project.update`...). */
   action: z.string(),
-  /** One readable line (English); the interface may translate from `action` + `counts`. */
+  /** One readable line (English); the interface may translate from `action` + `counts`. For an undo or redo, the line of the change it reverts (`kind` says which). */
   summary: z.string(),
   counts: z.object({ documents: z.number().int().nonnegative(), taxonomy: z.number().int().nonnegative(), projects: z.number().int().nonnegative() }),
   /** True when `history:undo` can be tried on it (not undone already, and every entry carries its before/after). */
@@ -29,6 +29,7 @@ export const historyResultSchema = z.object({
   target: z.string(),
   /** The change written by this undo/redo (itself undoable: undo of an undo is a redo). */
   changeId: z.string(),
+  /** The change undone or redone, in one readable line, without an Undo/Redo word: the caller says which ("Undone: …"). */
   summary: z.string(),
   documentsChanged: z.number().int().nonnegative(),
 });

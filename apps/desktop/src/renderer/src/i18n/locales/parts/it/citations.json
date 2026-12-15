@@ -16,9 +16,9 @@
     "notFound": "Nessuna fonte online conosce questa opera, oppure manca un DOI, un id arXiv o un titolo utilizzabile per cercarla.",
     "ctx": {
       "filter": "Con il contesto",
-      "empty": "Nessun lavoro citante in libreria ha una frase da mostrare.",
+      "empty": "Nessun documento citante in libreria ha una frase da mostrare.",
       "page": "p. {{page}}",
-      "open": "Apri il lavoro citante a pagina {{page}}"
+      "open": "Apri il documento citante a pagina {{page}}"
     }
   }
 }

@@ -89,7 +89,7 @@ describe('bulk AI job: estimate, confirm, progress', () => {
     // The tagging block: the tagging model read-only, what goes, tokens, cost, caps.
     const block = screen.getByTestId('job-tagging-estimate');
     expect(screen.getByTestId('tagging-model').textContent).toContain('Sonnet 5.5');
-    expect(screen.getByTestId('tagging-to-send').textContent).toBe('1 paper will be sent');
+    expect(screen.getByTestId('tagging-to-send').textContent).toBe('1 document will be sent');
     expect(screen.getByTestId('tagging-refused').textContent).toContain('its folder is not enabled');
     expect(screen.getByTestId('tagging-cost').textContent).toContain('0.16');
     expect(block.textContent).toContain('Cap of the run: $2.00');
@@ -158,7 +158,7 @@ describe('bulk AI job: estimate, confirm, progress', () => {
       },
     });
     await waitFor(() => expect(screen.getByTestId('job-skipped').textContent).toContain('1 document skipped'));
-    await waitFor(() => expect(screen.getByTestId('tagging-skipped').textContent).toContain('1 paper already tagged'));
+    await waitFor(() => expect(screen.getByTestId('tagging-skipped').textContent).toContain('1 document already tagged'));
     expect(screen.getByTestId('job-nothing')).toBeTruthy();
     expect((screen.getByTestId('job-confirm') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('job-regenerate'));

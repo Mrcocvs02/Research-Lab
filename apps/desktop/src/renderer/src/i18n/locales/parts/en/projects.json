@@ -155,7 +155,7 @@
       "part_highlights": "Key highlights",
       "part_notes": "Notes",
       "part_claims": "Claims and evidence",
-      "part_papers": "Papers added",
+      "part_papers": "Documents added",
       "part_next": "Next steps",
       "what": "The outline, the notes and the activity of the period are sent (titles and excerpts; never the PDFs).",
       "ready": "Draft ✦ of {{date}}: you can edit it",
@@ -268,8 +268,8 @@
     "propose": "✦ Propose the assignments…",
     "suggest": {
       "title": "Propose the assignments",
-      "what": "The titles of the sections and the title and abstract of {{count}} papers are sent (never your manuscript text).",
-      "nothing": "Nothing to propose: the manuscript needs sections and the project papers in enabled folders.",
+      "what": "The titles of the sections and the title and abstract of {{count}} documents are sent (never your manuscript text).",
+      "nothing": "Nothing to propose: the manuscript needs sections and the project documents in enabled folders.",
       "none": "No clear match found.",
       "accept": "Accept",
       "acceptAll": "Accept all ({{count}})",
@@ -290,8 +290,8 @@
     "notePage": "Note, p. {{n}}",
     "unassign": "Remove {{what}} from the section",
     "count": {
-      "doc_one": "{{count}} paper",
-      "doc_other": "{{count}} papers",
+      "doc_one": "{{count}} document",
+      "doc_other": "{{count}} documents",
       "ann_one": "{{count}} highlight",
       "ann_other": "{{count}} highlights",
       "note_one": "{{count}} note",
@@ -302,7 +302,7 @@
       "claim_other": "{{count}} claims"
     },
     "group": {
-      "doc": "Papers",
+      "doc": "Documents",
       "ann": "Highlights",
       "note": "Notes",
       "claim": "Claims"
@@ -323,7 +323,7 @@
     "matrixLabel": "Sources by section",
     "matrixEmpty": "Nothing to show.",
     "cell": {
-      "direct": "paper assigned",
+      "direct": "document assigned",
       "indirect": "only through highlights, notes or claims",
       "empty": "nothing assigned"
     },

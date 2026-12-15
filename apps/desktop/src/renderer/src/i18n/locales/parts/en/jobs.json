@@ -14,7 +14,7 @@
       "intro_other": "Claude will propose values for {{count}} documents. Nothing is applied until you review it.",
       "fields": "What to propose",
       "regenerate": "Propose again",
-      "regenerateHint": "Also for fields that already have a proposed or rejected value, and for papers already tagged from the full text. Accepted and edited values are never replaced.",
+      "regenerateHint": "Also for fields that already have a proposed or rejected value, and for documents already tagged from the full text. Accepted and edited values are never replaced.",
       "estimate": "What would be sent",
       "tooMany": "A job takes at most {{limit}} documents. Select fewer.",
       "noFields": "Choose at least one field.",
@@ -41,19 +41,19 @@
       "deepTitle": "Deepen the tags with Opus",
       "model": "Model: {{model}} (always this one for tags)",
       "source": "Source: the arXiv HTML when there is one, else the text of the PDF",
-      "toSend_one": "{{count}} paper will be sent",
-      "toSend_other": "{{count}} papers will be sent",
-      "skipped_one": "{{count}} paper already tagged from the full text is skipped (Propose again redoes it)",
-      "skipped_other": "{{count}} papers already tagged from the full text are skipped (Propose again redoes them)",
-      "refused_one": "{{count}} paper will not be sent:",
-      "refused_other": "{{count}} papers will not be sent:",
+      "toSend_one": "{{count}} document will be sent",
+      "toSend_other": "{{count}} documents will be sent",
+      "skipped_one": "{{count}} document already tagged from the full text is skipped (Propose again redoes it)",
+      "skipped_other": "{{count}} documents already tagged from the full text are skipped (Propose again redoes them)",
+      "refused_one": "{{count}} document will not be sent:",
+      "refused_other": "{{count}} documents will not be sent:",
       "tokens": "About {{input}} tokens in and {{output}} out",
       "cost": "Estimated cost: {{usd}}",
       "noPrice": "Price not known for this model",
       "caps": "Cap of the run: {{job}} · monthly cap: {{cap}} (spent this month: {{month}})",
       "capsNoMonth": "Cap of the run: {{job}} · no monthly cap (spent this month: {{month}})",
-      "overCap": "This run would go over the cap of the run or the monthly cap and will be refused. Raise the cap in the settings or tag fewer papers.",
-      "deep": "Opus's proposals replace the pending ones of this paper; the tags already accepted do not change."
+      "overCap": "This run would go over the cap of the run or the monthly cap and will be refused. Raise the cap in the settings or tag fewer documents.",
+      "deep": "Opus's proposals replace the pending ones of this document; the tags already accepted do not change."
     }
   }
 }

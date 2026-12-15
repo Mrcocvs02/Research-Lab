@@ -1,7 +1,7 @@
 {
   "vicinity": {
     "tab": "Neighbourhood",
-    "hint": "Click a paper to make it the centre · Shift+click: path to it · Alt+Left: back",
+    "hint": "Click a document to make it the centre · Shift+click: path to it · Alt+Left: back",
     "crumbs": "Centres visited",
     "history": "History",
     "back": "Back (Alt+Left)",
@@ -11,18 +11,18 @@
     "widen": "Widen",
     "fewer": "Show {{count}} fewer",
     "narrow": "Narrow",
-    "nothingNew": "Nothing new around these papers.",
-    "capped": "The neighbourhood holds at most {{count}} papers.",
-    "none": "No paper with enough evidence around this one.",
+    "nothingNew": "Nothing new around these documents.",
+    "capped": "The neighbourhood holds at most {{count}} documents.",
+    "none": "No document with enough evidence around this one.",
     "why": {
       "cites": "cites or is cited",
       "linked": "linked by you",
       "similar": "similar {{value}}"
     },
     "path": {
-      "title": "Path between two papers",
+      "title": "Path between two documents",
       "start": "Path to…",
-      "pick": "Choose the second paper (in the Map, the Neighbourhood or a list).",
+      "pick": "Choose the second document (in the Map, the Neighbourhood or a list).",
       "none": "No path above the threshold",
       "wide": "Try Wide",
       "bridge": "Find a bridge (outside the library)"

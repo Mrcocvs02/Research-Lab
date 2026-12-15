@@ -111,6 +111,6 @@
     "minWeightHint": "I conteggi dei tag contano i risultati a qualsiasi peso.",
     "minWeightChip": "Peso ≥ {{value}}",
     "hitWeight": "Tag {{value}}",
-    "hitWeightTitle": "Rilevanza del tag cercato in questo paper: {{step}} ({{value}})"
+    "hitWeightTitle": "Rilevanza del tag cercato in questo documento: {{step}} ({{value}})"
   }
 }

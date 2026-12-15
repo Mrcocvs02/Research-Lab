@@ -14,7 +14,7 @@
       "intro_other": "Claude proporrà dei valori per {{count}} documenti. Nulla viene applicato finché non li riesamini.",
       "fields": "Cosa proporre",
       "regenerate": "Proponi di nuovo",
-      "regenerateHint": "Anche per i campi che hanno già un valore proposto o rifiutato, e per i paper già taggati dal testo intero. I valori accettati o modificati non vengono mai sostituiti.",
+      "regenerateHint": "Anche per i campi che hanno già un valore proposto o rifiutato, e per i documenti già taggati dal testo intero. I valori accettati o modificati non vengono mai sostituiti.",
       "estimate": "Cosa verrebbe inviato",
       "tooMany": "Un lavoro accetta al massimo {{limit}} documenti. Selezionane meno.",
       "noFields": "Scegli almeno un campo.",
@@ -41,19 +41,19 @@
       "deepTitle": "Approfondisci i tag con Opus",
       "model": "Modello: {{model}} (sempre questo per i tag)",
       "source": "Fonte: l’HTML di arXiv quando c’è, altrimenti il testo del PDF",
-      "toSend_one": "{{count}} paper sarà inviato",
-      "toSend_other": "{{count}} paper saranno inviati",
-      "skipped_one": "{{count}} paper già taggato dal testo intero viene saltato (Proponi di nuovo lo rifà)",
-      "skipped_other": "{{count}} paper già taggati dal testo intero vengono saltati (Proponi di nuovo li rifà)",
-      "refused_one": "{{count}} paper non sarà inviato:",
-      "refused_other": "{{count}} paper non saranno inviati:",
+      "toSend_one": "{{count}} documento sarà inviato",
+      "toSend_other": "{{count}} documenti saranno inviati",
+      "skipped_one": "{{count}} documento già taggato dal testo intero viene saltato (Proponi di nuovo lo rifà)",
+      "skipped_other": "{{count}} documenti già taggati dal testo intero vengono saltati (Proponi di nuovo li rifà)",
+      "refused_one": "{{count}} documento non sarà inviato:",
+      "refused_other": "{{count}} documenti non saranno inviati:",
       "tokens": "Circa {{input}} token in entrata e {{output}} in uscita",
       "cost": "Costo stimato: {{usd}}",
       "noPrice": "Prezzo non noto per questo modello",
       "caps": "Tetto del lavoro: {{job}} · tetto mensile: {{cap}} (speso questo mese: {{month}})",
       "capsNoMonth": "Tetto del lavoro: {{job}} · nessun tetto mensile (speso questo mese: {{month}})",
-      "overCap": "Questo lavoro supererebbe il tetto del lavoro o quello mensile e sarà rifiutato. Alza il tetto nelle impostazioni o tagga meno paper.",
-      "deep": "Le proposte di Opus sostituiscono quelle in attesa di questo paper; i tag già accettati non cambiano."
+      "overCap": "Questo lavoro supererebbe il tetto del lavoro o quello mensile e sarà rifiutato. Alza il tetto nelle impostazioni o tagga meno documenti.",
+      "deep": "Le proposte di Opus sostituiscono quelle in attesa di questo documento; i tag già accettati non cambiano."
     }
   }
 }

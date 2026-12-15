@@ -1,8 +1,8 @@
 {
   "groups": {
     "title": "Panoramica dei gruppi di ricerca",
-    "what_one": "Una panoramica di autori, coautori, temi e lavori principali di {{count}} documento.",
-    "what_other": "Una panoramica di autori, coautori, temi e lavori principali di {{count}} documenti.",
+    "what_one": "Una panoramica di autori, coautori, temi e documenti principali di {{count}} documento.",
+    "what_other": "Una panoramica di autori, coautori, temi e documenti principali di {{count}} documenti.",
     "notEnabled_one": "{{count}} documento è in una cartella non abilitata a Claude: compare solo nei dati.",
     "notEnabled_other": "{{count}} documenti sono in cartelle non abilitate a Claude: compaiono solo nei dati.",
     "limit": "Il limite del giorno è raggiunto. Riprova più tardi o scrivi solo i dati.",

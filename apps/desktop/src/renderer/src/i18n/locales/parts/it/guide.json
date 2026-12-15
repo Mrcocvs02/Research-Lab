@@ -35,7 +35,7 @@
       },
       "network": {
         "title": "Esplorare la mappa",
-        "body": "La sezione Mappa (Alt+5) mostra la libreria in quattro modi: Panorama, Collegamenti, Esplora e Vicini inattesi. Documenti, tag, argomenti e autori diventano nodi e collegamenti, così trovi gruppi e lavori vicini. Si costruisce dalla tua libreria e si ricostruisce quando serve; servono almeno 3 documenti."
+        "body": "La sezione Mappa (Alt+5) mostra la libreria in quattro modi: Panorama, Collegamenti, Esplora e Vicini inattesi. Documenti, tag, argomenti e autori diventano nodi e collegamenti, così trovi gruppi e documenti vicini. Si costruisce dalla tua libreria e si ricostruisce quando serve; servono almeno 3 documenti."
       },
       "export": {
         "title": "Esportare e collegare altri strumenti",

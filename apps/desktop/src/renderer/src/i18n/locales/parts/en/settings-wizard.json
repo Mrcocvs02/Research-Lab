@@ -3,7 +3,7 @@
     "name": "Name",
     "namePlaceholder": "Jane Doe",
     "variants": "Names as they appear among authors",
-    "variantsHint": "One per line. Used to recognise your own papers.",
+    "variantsHint": "One per line. Used to recognise your own documents.",
     "variantsPlaceholder": "Doe, J.\nDoe, Jane",
     "email": "Email",
     "orcid": "ORCID",

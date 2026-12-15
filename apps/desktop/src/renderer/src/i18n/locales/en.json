@@ -100,7 +100,7 @@
     "libraryActive": "The library \"{{name}}\" is active.",
     "projects": "Group documents from different folders into projects. This section arrives in a later phase.",
     "network": "Explore documents, authors and topics as a network. This section arrives in a later phase.",
-    "inbox": "New papers wait here for your review. This section arrives in a later phase.",
+    "inbox": "New documents wait here for your review. This section arrives in a later phase.",
     "discover": "Find what to read next and follow new work. Open a library first."
   },
   "shell": {
@@ -118,7 +118,7 @@
     "documents_other": "{{count}} documents",
     "manageLibraries": "Manage libraries…",
     "tags": "Tags",
-    "tagsToReview": "{{count}} to review",
+    "tagsToReview": "proposals waiting: {{count}}",
     "badgeFiles_one": "{{count}} new file",
     "badgeFiles_other": "{{count}} new files",
     "badgeDocs_one": "Claude's proposals for {{count}} document",

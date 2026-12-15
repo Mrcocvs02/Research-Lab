@@ -16,9 +16,9 @@
     "notFound": "No online source knows this work, or it has no DOI, arXiv id or usable title to look it up.",
     "ctx": {
       "filter": "With the context",
-      "empty": "No citing paper in the library has a sentence to show.",
+      "empty": "No citing document in the library has a sentence to show.",
       "page": "p. {{page}}",
-      "open": "Open the citing paper at page {{page}}"
+      "open": "Open the citing document at page {{page}}"
     }
   }
 }

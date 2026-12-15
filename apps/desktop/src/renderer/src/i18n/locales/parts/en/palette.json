@@ -6,8 +6,8 @@
     "paletteHint": "Choosing a command fills the message box. Nothing is sent until you press Send.",
     "commands": {
       "describe": {
-        "label": "Describe this paper",
-        "prompt": "Describe the selected paper: what it is about, the method and the main results, in a few sentences."
+        "label": "Describe this document",
+        "prompt": "Describe the selected document: what it is about, the method and the main results, in a few sentences."
       },
       "tags": {
         "label": "Tags and keywords",
@@ -107,7 +107,7 @@
         "label": "Tidy the tags"
       },
       "reviewTags": {
-        "label": "Proposals to review"
+        "label": "Tag proposals"
       },
       "macroPropose": {
         "label": "Suggest macro-areas"

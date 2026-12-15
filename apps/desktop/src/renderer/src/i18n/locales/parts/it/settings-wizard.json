@@ -3,7 +3,7 @@
     "name": "Nome",
     "namePlaceholder": "Maria Rossi",
     "variants": "Nomi con cui compari tra gli autori",
-    "variantsHint": "Uno per riga. Servono a riconoscere i tuoi paper.",
+    "variantsHint": "Uno per riga. Servono a riconoscere i documenti di cui sei autore.",
     "variantsPlaceholder": "Rossi, M.\nRossi, Maria",
     "email": "Email",
     "orcid": "ORCID",

@@ -53,7 +53,7 @@
     "networkTimeout": "Una fonte online non ha risposto in tempo. Riprova tra poco.",
     "doiOwned": "Un altro documento della libreria ha già questo DOI, quindi la versione pubblicata non è stata applicata.",
     "STOPPED": "non provata: le fonti precedenti continuavano a fallire",
-    "PARTIAL": "più lavori di quelli che un controllo legge: controlla di nuovo per continuare",
+    "PARTIAL": "più opere di quelle che un controllo legge: controlla di nuovo per continuare",
     "OWN_AUTHOR_UNKNOWN": "nessun autore OpenAlex corrisponde al tuo profilo: aggiungi il tuo id autore OpenAlex nelle Impostazioni",
     "OPENALEX_KEY_REQUIRED": "serve una chiave OpenAlex: aggiungila nelle Impostazioni",
     "AI_TOKEN_CAP_REACHED": "Richiesta non eseguita: tetto mensile di token raggiunto."
@@ -100,7 +100,7 @@
     "libraryActive": "La libreria \"{{name}}\" è attiva.",
     "projects": "Raccogli in progetti documenti di cartelle diverse. Questa sezione arriverà in una fase successiva.",
     "network": "Esplora documenti, autori e temi come una rete. Questa sezione arriverà in una fase successiva.",
-    "inbox": "I paper nuovi aspettano qui la tua revisione. Questa sezione arriverà in una fase successiva.",
+    "inbox": "I documenti nuovi aspettano qui la tua revisione. Questa sezione arriverà in una fase successiva.",
     "discover": "Scopri cosa leggere dopo e segui le novità. Prima apri una libreria."
   },
   "shell": {
@@ -118,7 +118,7 @@
     "documents_other": "{{count}} documenti",
     "manageLibraries": "Gestisci librerie…",
     "tags": "Tag",
-    "tagsToReview": "{{count}} da rivedere",
+    "tagsToReview": "proposte in attesa: {{count}}",
     "badgeFiles_one": "{{count}} file nuovo",
     "badgeFiles_other": "{{count}} file nuovi",
     "badgeDocs_one": "proposte di Claude per {{count}} documento",

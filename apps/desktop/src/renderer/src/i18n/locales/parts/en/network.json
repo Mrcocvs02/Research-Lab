@@ -171,13 +171,13 @@
       "tags": "tags"
     },
     "similar": {
-      "title": "Similar papers",
+      "title": "Similar documents",
       "score": "Similarity",
       "sharedTags": "Shared tags: {{tags}}",
       "sharedCitations_one": "{{count}} shared citation",
       "sharedCitations_other": "{{count}} shared citations",
       "sharedTerms": "Shared terms: {{terms}}",
-      "none": "No similar papers found.",
+      "none": "No similar documents found.",
       "surprisingTitle": "Close but do not look it",
       "surprisingHint": "Similar in content, yet with no shared tag, citation or folder.",
       "noSurprising": "Documents with text are needed to find some.",
@@ -260,7 +260,7 @@
         "author": "Author {{name}}, {{count}} documents, {{links}} co-authors"
       },
       "surprise": {
-        "author": "{{a}} and {{b}} might know each other: {{n}} co-authors in common, never a paper together."
+        "author": "{{a}} and {{b}} might know each other: {{n}} co-authors in common, never a document together."
       },
       "kind": {
         "author": "authors"
@@ -312,7 +312,7 @@
     "bridge": {
       "find": "Find a bridge…",
       "pickSecond": "Click the second document for a bridge with “{{title}}”",
-      "note": "Bridge: {{a}} ⇢ work ⇢ {{b}}",
+      "note": "Bridge: {{a}} ⇢ document ⇢ {{b}}",
       "findWith": "Find a bridge with…",
       "pickSecondShort": "Click the second document for the bridge"
     },
@@ -414,8 +414,8 @@
       "grouped": "Grouped by {{name}}",
       "nameButton": "✦ Name with Claude",
       "nameTitle": "Name the clusters",
-      "nameWhat": "The top tags and the titles of papers in enabled folders of {{count}} clusters are sent.",
-      "nameNothing": "Nothing to name: the automatic family needs a built model and papers in enabled folders.",
+      "nameWhat": "The top tags and the titles of documents in enabled folders of {{count}} clusters are sent.",
+      "nameNothing": "Nothing to name: the automatic family needs a built model and documents in enabled folders.",
       "nameNone": "No names proposed.",
       "nameAccept": "Accept",
       "nameAcceptAll": "Accept all ({{count}})",
@@ -423,10 +423,10 @@
       "noneBlocks": "None (free layout)"
     },
     "blocks": {
-      "hint": "Click: the paper's links · Double-click: its neighbourhood · Alt+←: back · ✕",
-      "reason": "Only {{pct}} % of the papers have a clear value · Tidy the tags",
-      "partial": "{{name}} groups only {{pct}} % of the papers clearly: partial blocks.",
-      "loading": "Arranging the papers…",
+      "hint": "Click: the document's links · Double-click: its neighbourhood · Alt+←: back · ✕",
+      "reason": "Only {{pct}} % of the documents have a clear value · Tidy the tags",
+      "partial": "{{name}} groups only {{pct}} % of the documents clearly: partial blocks.",
+      "loading": "Arranging the documents…",
       "side": "Map legend and controls",
       "sideHide": "Fold the column",
       "sideShow": "Open the column",
@@ -444,9 +444,9 @@
       "strict": "Strict",
       "normal": "Normal",
       "wide": "Wide",
-      "count": "{{count}} papers",
+      "count": "{{count}} documents",
       "evConcepts": "Concepts and text",
-      "netMode": "Paper network: by concepts (tags) ·",
+      "netMode": "Document network: by concepts (tags) ·",
       "netChange": "Change",
       "legend": {
         "strong": "Strong",
@@ -462,67 +462,67 @@
         "weak": "Weak"
       },
       "linkWith": {
-        "strong": "strong link with the selected paper",
-        "moderate": "moderate link with the selected paper",
-        "weak": "weak link with the selected paper"
+        "strong": "strong link with the selected document",
+        "moderate": "moderate link with the selected document",
+        "weak": "weak link with the selected document"
       },
-      "netProgress": "Computing the paper network…",
+      "netProgress": "Computing the document network…",
       "netCancel": "Cancel",
       "netCancelling": "Cancelling…",
-      "netCancelled": "Paper network cancelled: citations, links and text similarity are shown.",
+      "netCancelled": "Document network cancelled: citations, links and text similarity are shown.",
       "netRetry": "Compute the network"
     },
     "netReasons": {
       "title_one": "Linked by concepts ({{count}})",
       "title_other": "Linked by concepts ({{count}})",
       "scope": "In the network of the whole library",
-      "key": "Numbers: relevance of the concept here · in the other paper",
-      "pending": "The paper network is not ready yet: it is computed when the Map opens.",
+      "key": "Numbers: relevance of the concept here · in the other document",
+      "pending": "The document network is not ready yet: it is computed when the Map opens.",
       "none": "No link by concepts (few shared tags).",
       "group": {
         "strong": "Strong",
         "moderate": "Moderate",
         "weak": "Weak · exploration"
       },
-      "aria": "relevance {{here}} here and {{there}} in the other paper",
-      "papers_one": "in {{count}} paper",
-      "papers_other": "in {{count}} papers"
+      "aria": "relevance {{here}} here and {{there}} in the other document",
+      "papers_one": "in {{count}} document",
+      "papers_other": "in {{count}} documents"
     },
     "whole": {
       "scope": "Network scope",
       "library": "Whole library",
-      "search": "Go to a paper",
-      "searchPlaceholder": "Find a paper in the network…",
+      "search": "Go to a document",
+      "searchPlaceholder": "Find a document in the network…",
       "show": "Show",
       "weak": "Weak links",
-      "isolated": "Papers without links",
+      "isolated": "Documents without links",
       "reflow": "Re-layout",
-      "count": "{{papers}} papers · {{edges}} links · {{groups}} groups",
-      "computing": "Computing the paper network…",
-      "textMode": "Fewer than 70% of the papers here have 3 tags or more: the network links only the tagged ones.",
-      "capped": "Showing the {{shown}} most linked papers of {{total}}.",
+      "count": "{{papers}} documents · {{edges}} links · {{groups}} groups",
+      "computing": "Computing the document network…",
+      "textMode": "Fewer than 70% of the documents here have 3 tags or more: the network links only the tagged ones.",
+      "capped": "Showing the {{shown}} most linked documents of {{total}}.",
       "empty": {
-        "title": "No tagged papers here",
-        "text": "The whole network links papers through the concepts (tags) they share. Import annotations or tag papers from the Library."
+        "title": "No tagged documents here",
+        "text": "The whole network links documents through the concepts (tags) they share. Import annotations or tag documents from the Library."
       },
       "unnamed": "Unnamed group",
-      "isolatedCount_one": "{{count}} paper without links",
-      "isolatedCount_other": "{{count}} papers without links",
-      "hint": "Click: hold the paper and its neighbours · Esc: release · double click: its links · drag: move and pin · Alt+click: pin or unpin · double click on empty space or 0: whole network",
+      "isolatedCount_one": "{{count}} document without links",
+      "isolatedCount_other": "{{count}} documents without links",
+      "hint": "Click: hold the document and its neighbours · Esc: release · double click: its links · drag: move and pin · Alt+click: pin or unpin · double click on empty space or 0: whole network",
       "pinned": "Pinned here · Alt+click: let it go",
       "announce": "{{title}} · {{group}} · {{links}} links",
       "shared": "Shared concepts: {{list}}",
       "path_one": "Shortest chain: {{count}} link · Esc: clear",
       "path_other": "Shortest chain: {{count}} links · Esc: clear",
-      "noPath": "No chain of links joins these two papers.",
-      "label": "Whole paper network",
+      "noPath": "No chain of links joins these two documents.",
+      "label": "Whole document network",
       "cardGroup": "Group: {{name}}",
-      "cardLinks_one": "Linked to {{count}} paper",
-      "cardLinks_other": "Linked to {{count}} papers",
-      "countOf": "{{papers}} papers with concepts of {{total}} · {{edges}} links · {{groups}} groups",
+      "cardLinks_one": "Linked to {{count}} document",
+      "cardLinks_other": "Linked to {{count}} documents",
+      "countOf": "{{papers}} documents with concepts of {{total}} · {{edges}} links · {{groups}} groups",
       "groupsTitle_one": "{{count}} group",
       "groupsTitle_other": "{{count}} groups",
-      "others": "Other (papers without a group)",
+      "others": "Other (documents without a group)",
       "linkedTo": "Linked to “{{title}}”: {{strength}}",
       "keyConcepts": "Key concepts: {{list}}",
       "nearest": "nearest: {{title}}",

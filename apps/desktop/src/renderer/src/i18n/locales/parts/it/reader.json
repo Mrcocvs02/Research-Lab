@@ -190,7 +190,7 @@
     "annUndone": "Modifica alle annotazioni annullata",
     "annRedone": "Modifica alle annotazioni ripetuta",
     "litNote": "Riassunto: problema, metodo, risultati… ✦",
-    "sideBySide": "Affianca un altro paper…",
+    "sideBySide": "Affianca un altro documento…",
     "openDefault": "Apri con il programma predefinito",
     "reveal": "Mostra nella cartella",
     "exportCopy": "Esporta copia annotata…",
@@ -242,7 +242,7 @@
       "model": "{{model}} · {{date}}",
       "means": "Cosa dice",
       "symbols": "Simboli",
-      "role": "Nel paper",
+      "role": "Nel documento",
       "copy": "Copia",
       "addToNotes": "Aggiungi alle note",
       "more": "Più dettagli ✦",
@@ -272,15 +272,15 @@
     "listCrop": "Ritaglio, pagina {{page}}",
     "unsplit": "Chiudi l'affiancamento",
     "split": {
-      "narrow": "Finestra stretta: i due paper si alternano (Ctrl+Tab).",
-      "tabs": "I due paper",
-      "divider": "Divisore tra i due paper",
-      "swap": "Scambia i due paper",
+      "narrow": "Finestra stretta: i due documenti si alternano (Ctrl+Tab).",
+      "tabs": "I due documenti",
+      "divider": "Divisore tra i due documenti",
+      "swap": "Scambia i due documenti",
       "link": "Scorrimento legato",
-      "panelOff": "Il pannello delle note è chiuso con due paper aperti",
-      "pickTitle": "Affianca un altro paper",
-      "pickSearch": "Cerca un paper per titolo, autore o testo",
-      "pickNone": "Nessun paper che il lettore possa aprire."
+      "panelOff": "Il pannello delle note è chiuso con due documenti aperti",
+      "pickTitle": "Affianca un altro documento",
+      "pickSearch": "Cerca un documento per titolo, autore o testo",
+      "pickNone": "Nessun documento che il lettore possa aprire."
     },
     "cite": {
       "label": "Riferimento",
@@ -299,7 +299,7 @@
       "prepare": "Prepara (≈ {{tokens}} token)",
       "working": "Guida ✦: in preparazione…",
       "failed": "Guida ✦: non si è potuta leggere.",
-      "disabled": "Guida ✦: la cartella di questo paper non è abilitata all’invio del testo.",
+      "disabled": "Guida ✦: la cartella di questo documento non è abilitata all’invio del testo.",
       "none": "Guida ✦: nessun passaggio sicuro.",
       "markLabel": "Passaggio guida ✦: {{kind}}",
       "kinds": {
@@ -311,7 +311,7 @@
       "page": "p. {{page}}",
       "keep": "Tieni",
       "askTitle": "Preparare la guida?",
-      "askBody": "Il testo di questo paper (≈ {{tokens}} token) viene inviato una sola volta a Claude, il modello piccolo, per scegliere i passaggi da leggere per primi. Non si invia altro.",
+      "askBody": "Il testo di questo documento (≈ {{tokens}} token) viene inviato una sola volta a Claude, il modello piccolo, per scegliere i passaggi da leggere per primi. Non si invia altro.",
       "go": "Prepara"
     }
   }

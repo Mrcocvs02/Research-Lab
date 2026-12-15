@@ -43,7 +43,7 @@
     "fromFieldHint": "Questo tag viene dal vocabolario del campo: accettandolo si collega al suo concetto e va al suo posto.",
     "weightGroup": "{{name}} · {{weight}}",
     "ancestor": "↑ antenato",
-    "ancestorHint": "Aggiunto perché è stato proposto un tag più specifico di questo paper",
+    "ancestorHint": "Aggiunto perché è stato proposto un tag più specifico di questo documento",
     "tagDetails": "Dettagli: aspetto, ruolo, estratto",
     "newTagAll": "Tutti",
     "newTagNone": "Nessuno"

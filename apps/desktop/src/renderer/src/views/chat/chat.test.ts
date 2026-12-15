@@ -542,9 +542,9 @@ describe('command palette', () => {
     type('describe');
     const items = within(palette).getAllByTestId('palette-item');
     expect(items[0]!.getAttribute('data-command')).toBe('describe');
-    expect(items[0]!.textContent).toBe('Describe this paper');
+    expect(items[0]!.textContent).toBe('Describe this document');
     fireEvent.click(items[0]!);
-    await waitFor(() => expect(input().value).toContain('Describe the selected paper'));
+    await waitFor(() => expect(input().value).toContain('Describe the selected document'));
     expect(callsTo('chat:send')).toHaveLength(0);
     expect(callsTo('ai:preview')).toHaveLength(0);
   });

@@ -346,7 +346,7 @@ export async function surprising(s: MainServices, docId: string | undefined, lim
     if (doc === undefined) return { pairs: [] };
   }
   const vec = (k: number) => modelVector(m, k);
-  const [{ knownPairs, novelPairs }, { readLinks }] = await Promise.all([import('./surprise.js'), import('../features/doclinks/store.js')]);
+  const [{ knownPairs, novelPairs, workKeys }, { readLinks }] = await Promise.all([import('./surprise.js'), import('../features/doclinks/store.js')]);
   const [files, links] = await Promise.all([rt.store.citations.list().catch(() => []), readLinks(rt.store.dataDir)]);
   const known = knownPairs(
     files.map((f) => ({ docId: f.docId as string, others: [...f.references, ...f.citedBy].map((r) => r.matchedDocId).filter((x): x is DocumentId => !!x) })),
@@ -359,6 +359,10 @@ export async function surprising(s: MainServices, docId: string | undefined, lim
     clusterOf: (i) => m.cl[i]?.[0],
     idOf: (i) => m.ids[i] as string,
     termsOf: (a, b) => sharedTerms(vec(a), vec(b), m.vocab, 8),
+    workOf: (id) => {
+      const r = view.byId.get(id);
+      return r ? workKeys(r) : [];
+    },
   })
     .slice(0, limit)
     .map((p) => {

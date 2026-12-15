@@ -1,3 +1,5 @@
+import { titleKey } from '@rl/citations';
+import { arxivIdOf, bareDoi } from '@rl/core';
 import type { SurprisingPair } from '@rl/graph';
 
 /**
@@ -14,6 +16,16 @@ export interface NoveltyContext {
   idOf(i: number): string;
   /** Terms the two documents share (real evidence). */
   termsOf(a: number, b: number): readonly string[];
+  /** Keys of the work a document is (`workKeys`): two documents sharing one are copies of one paper, never a surprise. */
+  workOf?(id: string): readonly string[];
+}
+
+/** What identifies the work of a document: its arXiv id, its DOI and its normalised title (D-623). */
+export function workKeys(rec: { title?: string | null | undefined; doi?: string | null | undefined; arxivId?: string | null | undefined }): string[] {
+  const ax = arxivIdOf(rec);
+  const doi = bareDoi(rec.doi);
+  const title = rec.title ? titleKey(rec.title) : '';
+  return [...(ax ? [`arxiv:${ax}`] : []), ...(doi ? [`doi:${doi}`] : []), ...(title ? [`title:${title}`] : [])];
 }
 
 /** The fewest shared terms a surprise needs: one word in common is a coincidence, not evidence. */
@@ -36,6 +48,10 @@ export function novelPairs(pairs: readonly SurprisingPair[], ctx: NoveltyContext
   const out: Array<SurprisingPair & { terms: string[]; rank: number }> = [];
   for (const p of pairs) {
     if (ctx.known.has(pairKeyOf(ctx.idOf(p.a), ctx.idOf(p.b)))) continue;
+    if (ctx.workOf) {
+      const work = new Set(ctx.workOf(ctx.idOf(p.a)));
+      if (ctx.workOf(ctx.idOf(p.b)).some((k) => work.has(k))) continue;
+    }
     const mine = new Set(ctx.authorsOf(ctx.idOf(p.a)).map(norm));
     if (ctx.authorsOf(ctx.idOf(p.b)).some((x) => mine.has(norm(x)))) continue;
     const terms = [...ctx.termsOf(p.a, p.b)];

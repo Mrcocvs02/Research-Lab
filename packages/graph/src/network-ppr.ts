@@ -9,8 +9,8 @@
  * 5. candidates are anchored pairs above the floor or within `relative` of the paper's best anchored neighbour; each paper
  *    endorses its top K, the edges are the union;
  * 6. strength from the worse of the two mutual ranks (strong: top 2, moderate: top K, else weak); at or below the floor at most weak;
- * 7. links (D-640): every pair sharing a concept with idf > 0, whatever the gate or K, with weight = score / the library's best score,
- *    kept from MIN_LINK_WEIGHT up (the threshold slider of the whole network filters them).
+ * 7. links (D-640, D-644): every pair sharing a concept with idf > 0, whatever the gate or K, with weight = min(1, score / the
+ *    LINK_QUANTILE quantile of their scores; the best score below 10 candidates), kept from MIN_LINK_WEIGHT up (the threshold slider of the whole network filters them).
  *
  * Pure: no Electron, no files. The dense part (I - (1-restart) T)^-1 is solved per connected component of the concept graph.
  */
@@ -44,6 +44,8 @@ export const DISPLAY_WEIGHT = { strong: 0.9, moderate: 0.65, weak: 0.4 } as cons
 export type NetworkStrength = keyof typeof DISPLAY_WEIGHT;
 /** Lowest weight a link is kept at: the bottom of the threshold slider (D-640). */
 export const MIN_LINK_WEIGHT = 0.1;
+/** A link's weight is its score over this quantile of the candidate scores, capped at 1 (D-644): one outlier pair does not squeeze the rest. */
+export const LINK_QUANTILE = 0.9;
 
 export interface NetworkInput {
   /** paper id -> concept id -> relevance in (0, 1]. */
@@ -340,23 +342,23 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
     const { shared, reasons } = explain(i, j);
     edges.push({ source: ids[i]!, target: ids[j]!, score: g, strength, displayWeight: DISPLAY_WEIGHT[strength], belowFloor: g <= floor, sharedConcepts: shared, reasons });
   }
-  // Links (D-640): pairs sharing a concept with idf > 0, weighted by the best score of the library.
-  let top = 0;
-  for (let k = 0; k < G.length; k++) if (G[k]! > top) top = G[k]!;
+  // Links (D-640, D-644): pairs sharing a concept with idf > 0, weighted by a high quantile of their scores.
   const pairs = new Set<number>();
   for (let c = 0; c < nc; c++) {
     if (!(idf[c]! > 0)) continue;
     const h: number[] = [];
     for (let i = 0; i < N; i++) if (Rget(i, c) > 0) h.push(i);
-    // ponytail: O(df^2) per concept; fine while the weight cut below keeps the links few. A sparse holder index if libraries grow past ~5000.
-    for (let x = 0; x < h.length; x++) for (let y = x + 1; y < h.length; y++) if (G[h[x]! * N + h[y]!]! >= MIN_LINK_WEIGHT * top) pairs.add(h[x]! * N + h[y]!);
+    // ponytail: O(df^2) per concept and every candidate in memory; a sparse holder index if libraries grow past ~5000 papers.
+    for (let x = 0; x < h.length; x++) for (let y = x + 1; y < h.length; y++) pairs.add(h[x]! * N + h[y]!);
   }
+  const cand = Float64Array.from(pairs, (e) => G[e]!).sort();
+  const top = cand.length >= 10 ? quantileSorted(cand, LINK_QUANTILE) : (cand[cand.length - 1] ?? 0);
   const links: NetworkLink[] = [];
-  for (const e of [...pairs].sort(byScore)) {
+  for (const e of [...pairs].filter((e) => top > 0 && G[e]! >= MIN_LINK_WEIGHT * top).sort(byScore)) {
     const i = Math.floor(e / N);
     const j = e % N;
     const { shared, reasons } = explain(i, j);
-    links.push({ source: ids[i]!, target: ids[j]!, score: G[e]!, weight: top > 0 ? G[e]! / top : 0, sharedConcepts: shared, reasons });
+    links.push({ source: ids[i]!, target: ids[j]!, score: G[e]!, weight: Math.min(1, G[e]! / top), sharedConcepts: shared, reasons });
   }
   const linked = new Set<string>();
   for (const e of edges) { linked.add(e.source); linked.add(e.target); }

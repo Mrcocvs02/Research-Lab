@@ -15,7 +15,7 @@ import { useApp } from '../../state/app-context';
 import { safeText } from '../library/safeText';
 import { reducedMotion } from './camera';
 import { fromOklch, haloSprite, readableColor, readTheme, type MapTheme } from './colors';
-import { communities, groupNames } from './communities';
+import { communities, groupNames, stableSlots } from './communities';
 import { controlPoint, MAX_CURVED, quadAt } from './edges';
 import { MAX_NET_NODES, Network, REST, type NetEdge, type NetNode, type RawNode } from './forceSim';
 import { boundsOf, fitBeside, toScreenX, toScreenY } from './geometry';
@@ -144,6 +144,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   /** A fit asked by the last layout, done once the legend it must avoid is on screen (null: none). */
   const refit = useRef<{ animate: boolean } | null>(null);
   const lastDetail = useRef(detail);
+  /** Paper id -> group slot of the last picture (D-644). */
+  const slots = useRef(new Map<string, number>());
   const theme = useRef<MapTheme | null>(null);
   const shuffle = useRef(rng(7));
   const selKey = selected ? `doc:${selected}` : null;
@@ -204,7 +206,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     if (!res) return;
     const ids = [...new Set([...res.edges.flatMap((e) => [e.source, e.target]), ...shown.flatMap((e) => [e.source, e.target]), ...res.isolated])];
     // The groups come from the edges alone, weighted by their score; the detail only sets the resolution (D-620).
-    const groupOf = communities(ids, shown.map((e) => ({ a: e.source, b: e.target, w: e.score })), RESOLUTION[detail]);
+    // Each group keeps the colour of the previous group it shares the most papers with (D-644).
+    const groupOf = stableSlots(slots.current, communities(ids, shown.map((e) => ({ a: e.source, b: e.target, w: e.score })), RESOLUTION[detail]), MIN_GROUP);
     const names = groupNames(groupOf, shown);
     const deg = new Map<string, number>();
     for (const e of shown) for (const id of [e.source, e.target]) deg.set(id, (deg.get(id) ?? 0) + 1);
@@ -216,6 +219,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     }
     const groups = [...members].filter(([, k]) => k.length >= MIN_GROUP).sort((a, b) => a[0] - b[0]).map(([g, keys]) => ({ g, keys, names: names.get(g) ?? [] }));
     const big = new Set(groups.map((x) => x.g));
+    slots.current = new Map(groups.flatMap((x) => x.keys.map((k) => [k.slice(4), x.g] as const)));
     // Start where the papers were (a reload keeps the picture), else near the final one: each group around a point of a spiral.
     const before = new Map([...net.nodes.values()].map((n) => [n.key, n]));
     const kept = nodes.filter((id) => before.has(`doc:${id}`)).length;

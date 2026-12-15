@@ -127,3 +127,37 @@ export function groupNames(group: ReadonlyMap<string, number>, edges: readonly R
   }
   return out;
 }
+
+/**
+ * Stable group slots while the edges change (D-644): each new group of at least `minSize` papers takes the slot (colour) of the
+ * previous group it shares the most papers with, greedily from the largest overlap; the others take the lowest free slots. Smaller
+ * groups get slots past all of these. `prev` is paper id -> slot of the last picture (only papers of named groups count).
+ */
+export function stableSlots(prev: ReadonlyMap<string, number>, group: ReadonlyMap<string, number>, minSize: number): Map<string, number> {
+  const members = new Map<number, string[]>();
+  for (const [id, g] of group) (members.get(g) ?? members.set(g, []).get(g)!).push(id);
+  const big = [...members].filter(([, m]) => m.length >= minSize).map(([g]) => g).sort((a, b) => a - b);
+  const pairs: Array<{ g: number; slot: number; n: number }> = [];
+  for (const g of big) {
+    const count = new Map<number, number>();
+    for (const id of members.get(g)!) {
+      const s = prev.get(id);
+      if (s !== undefined) count.set(s, (count.get(s) ?? 0) + 1);
+    }
+    for (const [slot, n] of count) pairs.push({ g, slot, n });
+  }
+  pairs.sort((x, y) => y.n - x.n || x.g - y.g || x.slot - y.slot);
+  const slotOf = new Map<number, number>();
+  const taken = new Set<number>();
+  for (const p of pairs) if (!slotOf.has(p.g) && !taken.has(p.slot)) (slotOf.set(p.g, p.slot), taken.add(p.slot));
+  let free = 0;
+  for (const g of big) {
+    if (slotOf.has(g)) continue;
+    while (taken.has(free)) free++;
+    slotOf.set(g, free);
+    taken.add(free);
+  }
+  let next = Math.max(-1, ...taken) + 1;
+  for (const g of [...members.keys()].sort((a, b) => a - b)) if (!slotOf.has(g)) slotOf.set(g, next++);
+  return new Map([...group].map(([id, g]) => [id, slotOf.get(g)!]));
+}

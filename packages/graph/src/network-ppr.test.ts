@@ -61,12 +61,15 @@ describe('paper network v3: parity with the reference', () => {
     const net = buildNetwork({ papers: fx.papers, names: fx.names }, params);
     expect(net.links.length).toBeGreaterThan(net.edges.length);
     expect(net.links[0]!.weight).toBe(1);
+    // Weights are capped at 1 from the 90th percentile of the candidates up: several pairs reach it, not only the best.
+    expect(net.links.filter((l) => l.weight === 1).length).toBeGreaterThan(1);
     expect(net.links.every((l) => l.weight >= MIN_LINK_WEIGHT && l.weight <= 1 && l.sharedConcepts > 0)).toBe(true);
     for (let k = 1; k < net.links.length; k++) expect(net.links[k - 1]!.score).toBeGreaterThanOrEqual(net.links[k]!.score);
     // Every curated edge above the cut is a link with the same score and reasons.
-    const top = net.links[0]!.score;
+    const unit = net.links.find((l) => l.weight < 1)!;
+    const top = unit.score / unit.weight;
     const links = new Map(net.links.map((l) => [pair(l), l]));
-    for (const e of net.edges.filter((x) => x.score >= MIN_LINK_WEIGHT * top)) expect(links.get(pair(e))).toMatchObject({ score: e.score, reasons: e.reasons });
+    for (const e of net.edges.filter((x) => x.score >= MIN_LINK_WEIGHT * top * (1 + 1e-9))) expect(links.get(pair(e))).toMatchObject({ score: e.score, reasons: e.reasons });
     // No anchor needed: two papers sharing a minor concept (relevance 0.2, below anchorRel) are still a candidate.
     const small = buildNetwork({ papers: { a: { x: 1, y: 0.3 }, b: { x: 1 }, c: { y: 0.3, w: 1 }, d: { w: 1 }, e: { v: 1 } } }, {}, { floor: 0 });
     expect(small.links.map(pair)).toContain('a|c');

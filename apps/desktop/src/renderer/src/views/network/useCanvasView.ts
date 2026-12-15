@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { active, makeFlight, newMotion, reducedMotion, stepMotion, zoomBy, FLIGHT_MS, type Motion } from './camera';
-import { fitView, toWorldX, toWorldY, zoomAt, type Bounds, type View } from './geometry';
+import { fitBeside, toWorldX, toWorldY, zoomAt, type Bounds, type View } from './geometry';
 
 /**
  * What a canvas view (the map, the networks) provides; the hook owns the pointer, wheel and keyboard handling, the camera
@@ -22,6 +22,8 @@ export interface CanvasOptions<T> {
   bounds(): Bounds | null;
   /** Largest zoom `fit` may reach (small graphs are not blown up past a node of 40 px). */
   maxFit?(): number;
+  /** The box (CSS px) an overlay covers in the bottom-left corner, such as a legend: `fit` keeps the content off it. */
+  cover?(): { w: number; h: number } | null;
   /** One simulation step per frame; return true while more steps are needed. */
   tick?(): boolean;
   /** A resize (a side panel opening) keeps the world under the top-left corner where it is instead of fitting again. */
@@ -164,9 +166,7 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
       const b = o.current.bounds();
       const { w, h } = size.current;
       if (!b || w === 0) return;
-      const v = fitView(b, w, h);
-      const cap = o.current.maxFit?.();
-      if (cap !== undefined && v.k > cap) v.k = cap;
+      const v = fitBeside(b, w, h, o.current.cover?.() ?? null, o.current.maxFit?.());
       base.current = v.k;
       fitAt.current = v;
       if (animate && fitted.current && !reducedMotion()) {
@@ -424,5 +424,8 @@ export function useCanvasView<T>(opts: CanvasOptions<T>) {
     },
   };
 
-  return { canvas, view, size, requestDraw, fit, centerOn, flyTo, jump, zoom, stop, hooks, handlers, cancelGesture, busy };
+  /** True while the camera shows the last fit (or flies to it): fitting again then moves nothing the user chose. */
+  const atFit = useCallback(() => fitAt.current !== null && (view.current === fitAt.current || motion.current.flight?.to === fitAt.current), []);
+
+  return { canvas, view, size, requestDraw, fit, centerOn, flyTo, jump, zoom, stop, hooks, handlers, cancelGesture, busy, atFit };
 }

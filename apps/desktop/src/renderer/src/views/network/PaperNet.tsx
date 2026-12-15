@@ -124,6 +124,11 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   /** Where the dragged paper was and whether it was pinned: Esc during the drag puts it back. */
   const dragFrom = useRef<{ x: number; y: number; was: boolean } | null>(null);
   const fitK = useRef(1);
+  /** The legend over the bottom-left corner: the fit keeps the network off it. */
+  const legendRef = useRef<HTMLDivElement>(null);
+  /** A fit asked by the last layout, done once the legend it must avoid is on screen (null: none). */
+  const refit = useRef<{ animate: boolean } | null>(null);
+  const lastDetail = useRef(detail);
   const theme = useRef<MapTheme | null>(null);
   const shuffle = useRef(rng(7));
   const selKey = selected ? `doc:${selected}` : null;
@@ -202,7 +207,9 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     const el = view.canvas.current;
     if (el) theme.current = readTheme(el, isDarkTheme());
     setBuilt({ groupOf, groups, others: nodes.filter((id) => !big.has(groupOf.get(id)!) && (deg.get(id) ?? 0) > 0).length, edgeOf: new Map(res.edges.map((e) => [pairKey(e.source, e.target), e])), isolated: loners.size, total: nodes.length });
-    if (!same) fit(false);
+    // Another level of detail moves the groups and their names: the view frames the network again (with the legend in place).
+    if (!same || lastDetail.current !== detail) refit.current = { animate: same };
+    lastDetail.current = detail;
     view.requestDraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [res, titles, showWeak, showIsolated, detail]);
@@ -514,6 +521,11 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       return { minX: bb.minX - 60, minY: bb.minY - 40, maxX: bb.maxX + 60, maxY: bb.maxY + 40 };
     },
     maxFit: () => 2.5,
+    cover() {
+      const el = legendRef.current;
+      // 12 px from the corner, 8 px of air.
+      return el ? { w: el.offsetWidth + 20, h: el.offsetHeight + 20 } : null;
+    },
     tick: () => net.tick() && net.heat > 0,
     // A drag moves the paper and pulls its neighbours like elastics; the rest of the network holds still (D-603).
     dragStart(n, wx, wy) {
@@ -542,9 +554,14 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     },
   });
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   // `built` too: the frame asked for right after the groups are computed still sees the old ones, and nothing moves afterwards.
-  useEffect(() => view.requestDraw(), [selected, pinnedGroup, cursor, pathKeys, built]);
+  useEffect(() => {
+    const r = refit.current;
+    refit.current = null;
+    if (r) fit(r.animate && !reducedMotion());
+    view.requestDraw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, pinnedGroup, cursor, pathKeys, built]);
   // A path starts at the paper in focus: another focus (or none) drops it.
   useEffect(() => setPathKeys(null), [selected]);
 
@@ -818,11 +835,11 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         {!loading && res?.mode === 'text' && <Pill testId="whole-text-mode">{t('network.whole.textMode')}</Pill>}
         {!loading && built && built.total > MAX_NET_NODES && <Pill testId="whole-capped">{t('network.whole.capped', { shown: MAX_NET_NODES, total: built.total })}</Pill>}
         {built && net.size > 0 && (
-          <div className="net-legend-box whole-legend" data-testid="whole-legend">
+          <div ref={legendRef} className="net-legend-box whole-legend" data-testid="whole-legend">
             <span className="hint" role="status" data-testid="whole-count">
               {project ? t('network.whole.count', { papers: net.size, edges: edgesShown, groups: built.groups.length }) : t('network.whole.countOf', { papers: net.size, total: titles.size, edges: edgesShown, groups: built.groups.length })}
             </span>
-            <details open={built.groups.length <= 6} className="whole-groups-box">
+            <details open={built.groups.length <= 6} className="whole-groups-box" onToggle={() => view.atFit() && fit(!reducedMotion())}>
               <summary>{t('network.whole.groupsTitle', { count: built.groups.length })}</summary>
               <ul className="whole-groups">
                 {built.groups.map((gr) => (

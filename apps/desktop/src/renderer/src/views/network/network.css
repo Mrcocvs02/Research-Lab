@@ -595,7 +595,8 @@
 }
 .net-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
@@ -603,11 +604,13 @@
 .net-tabs {
   flex: none;
 }
+/* A narrow window: the row and its chips wrap instead of pushing the page sideways. */
 .net-row-slot {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -1247,7 +1250,9 @@
   flex-direction: column;
 }
 /* Whole network (D-600): the groups in the legend box. */
+/* Opaque: the fit keeps the network off it (`cover`), and nothing shows through its text. */
 .whole-legend {
+  background: var(--surface);
   max-width: 300px;
   max-height: min(340px, 55%);
   overflow-y: auto;

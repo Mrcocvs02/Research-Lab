@@ -43,6 +43,18 @@ export function fitView(b: Bounds, width: number, height: number, margin = 32): 
   return { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, k: Math.min(Math.max(k, K_MIN), K_MAX) };
 }
 
+/**
+ * `fitView` that keeps the content off a box covering the bottom-left corner (a legend, `cover` in CSS px): the content goes to
+ * the right of the box or above it, whichever shows it larger. `cap` limits the zoom first, so the shift matches the final zoom.
+ */
+export function fitBeside(b: Bounds, width: number, height: number, cover: { w: number; h: number } | null, cap = Infinity): View {
+  const capped = (v: View): View => (v.k > cap ? { ...v, k: cap } : v);
+  if (!cover || cover.w <= 0 || cover.h <= 0) return capped(fitView(b, width, height));
+  const right = capped(fitView(b, width - cover.w, height));
+  const above = capped(fitView(b, width, height - cover.h));
+  return right.k >= above.k ? { ...right, cx: right.cx - cover.w / (2 * right.k) } : { ...above, cy: above.cy + cover.h / (2 * above.k) };
+}
+
 /** Zooms by `factor` keeping the world point under the screen point (sx, sy) in place. `base` is the fitted scale (limits). */
 export function zoomAt(v: View, sx: number, sy: number, factor: number, width: number, height: number, base: number): View {
   const k = clampK(v.k * factor, base);

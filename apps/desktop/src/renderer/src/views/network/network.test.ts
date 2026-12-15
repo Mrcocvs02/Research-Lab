@@ -14,7 +14,7 @@ import { callsTo, emitEvent, memoryBackend, setHandlers } from '../../testing/mo
 import { Explore } from './Explore';
 import { ChromeCtx } from './NetChrome';
 import { MAX_NET_NODES, Network } from './forceSim';
-import { boundsOf, fitView, PointGrid, placeLabels, toScreenX, toWorldX, zoomAt } from './geometry';
+import { boundsOf, fitBeside, fitView, PointGrid, placeLabels, toScreenX, toWorldX, zoomAt } from './geometry';
 import { NetworkView } from './NetworkView';
 import { parentFromPath, pushBack } from './exploreNav';
 import { clusterText, pointsInView, prepareMap, stepPoint, type MapResponse } from './mapModel';
@@ -30,6 +30,17 @@ describe('geometry', () => {
     const z = zoomAt(v, 100, 80, 2, 400, 300, v.k);
     expect(toWorldX(z, 100, 400)).toBeCloseTo(toWorldX(v, 100, 400));
     expect(z.k).toBeCloseTo(8);
+  });
+
+  it('fits beside a legend in the bottom-left corner, on the side that shows more', () => {
+    const b = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+    // A wide canvas: the network goes right of the legend, whose box it never enters.
+    const r = fitBeside(b, 800, 400, { w: 200, h: 150 });
+    expect(toScreenX(r, 0, 800)).toBeGreaterThanOrEqual(200);
+    // A tall canvas: above it.
+    const a = fitBeside(b, 400, 800, { w: 200, h: 150 });
+    expect((100 - a.cy) * a.k + 400).toBeLessThanOrEqual(650);
+    expect(fitBeside(b, 400, 300, null, 1).k).toBe(1);
   });
 
   it('finds the nearest point and culls through the grid', () => {

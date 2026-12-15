@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaperNetworkEdge, PaperNetworkResult } from '@rl/core';
 import { EmptyState } from '../../components/EmptyState';
+import { Popover } from '../../components/Popover';
 import { ErrorNote } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { useChangeVersion } from '../../lib/events';
@@ -23,7 +24,7 @@ import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
 import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
 import { pack } from './wholeLayout';
 import { NodeSearch } from './NodeSearch';
-import { bfsPath, rng } from './playful';
+import { bfsPath, chainSteps, rng } from './playful';
 import type { ScopeOptions } from './useScopes';
 import { useCanvasView } from './useCanvasView';
 
@@ -126,6 +127,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const fitK = useRef(1);
   /** The legend over the bottom-left corner: the fit keeps the network off it. */
   const legendRef = useRef<HTMLDivElement>(null);
+  const countRef = useRef<HTMLButtonElement>(null);
+  const [missingOpen, setMissingOpen] = useState(false);
   /** A fit asked by the last layout, done once the legend it must avoid is on screen (null: none). */
   const refit = useRef<{ animate: boolean } | null>(null);
   const lastDetail = useRef(detail);
@@ -562,8 +565,9 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     view.requestDraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, pinnedGroup, cursor, pathKeys, built]);
-  // A path starts at the paper in focus: another focus (or none) drops it.
-  useEffect(() => setPathKeys(null), [selected]);
+  // A path starts at the paper in focus: another focus (or none) drops it, unless the paper is on the path (picked from its list).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setPathKeys((p) => (p && selKey && p.includes(selKey) ? p : null)), [selected]);
 
   // e2e runs only (RL_E2E=1, see the preload): the papers in page pixels, so a test can drag one and measure the others.
   useEffect(() => {
@@ -738,6 +742,12 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     );
   })();
 
+  // The papers of the library the network leaves out (no concepts yet), by title: the count opens their list.
+  const missing = useMemo(() => {
+    if (!res || project) return [];
+    const inNet = new Set([...res.edges.flatMap((e) => [e.source, e.target]), ...res.isolated]);
+    return [...titles].filter(([id]) => !inNet.has(id)).sort((a, b) => (a[1] || '').localeCompare(b[1] || ''));
+  }, [res, titles, project]);
   const edgesShown = net.edges.length;
   const empty = res !== null && !loading && res.edges.length === 0 && res.isolated.length === 0;
   const lit = hover ? null : pinnedGroup;
@@ -831,14 +841,65 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
             {pathKeys.length > 1 ? t('network.whole.path', { count: pathKeys.length - 1 }) : t('network.whole.noPath')}
           </Pill>
         )}
+        {pathKeys && pathKeys.length > 1 && built && (
+          <ol className="whole-chain" aria-label={t('network.whole.chain')} data-testid="whole-chain">
+            {chainSteps(pathKeys, (k) => net.nodes.get(k)?.label ?? t('network.untitled'), (a, b) => built.edgeOf.get(pairKey(net.nodes.get(a)?.id ?? a, net.nodes.get(b)?.id ?? b))?.reasons ?? []).map((st) => (
+              <li key={st.key}>
+                <button
+                  type="button"
+                  className={st.key === selKey ? 'link is-on' : 'link'}
+                  onClick={() => {
+                    const n = net.nodes.get(st.key);
+                    if (!n) return;
+                    setCursor(n.key);
+                    onSelect(n.id);
+                  }}
+                  data-testid="whole-chain-item"
+                >
+                  {safeText(cutTitle(st.title, 64))}
+                </button>
+                {st.via.length > 0 && <span className="hint">↓ {safeText(st.via.join(', '))}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
         {loading && <Pill testId="whole-loading">{t('network.whole.computing')}</Pill>}
         {!loading && res?.mode === 'text' && <Pill testId="whole-text-mode">{t('network.whole.textMode')}</Pill>}
         {!loading && built && built.total > MAX_NET_NODES && <Pill testId="whole-capped">{t('network.whole.capped', { shown: MAX_NET_NODES, total: built.total })}</Pill>}
         {built && net.size > 0 && (
           <div ref={legendRef} className="net-legend-box whole-legend" data-testid="whole-legend">
-            <span className="hint" role="status" data-testid="whole-count">
-              {project ? t('network.whole.count', { papers: net.size, edges: edgesShown, groups: built.groups.length }) : t('network.whole.countOf', { papers: net.size, total: titles.size, edges: edgesShown, groups: built.groups.length })}
-            </span>
+            {missing.length > 0 ? (
+              <button ref={countRef} type="button" className="link hint whole-count" aria-haspopup="dialog" aria-expanded={missingOpen} onClick={() => setMissingOpen((o) => !o)} data-testid="whole-count">
+                {t('network.whole.countOf', { papers: net.size, total: titles.size, edges: edgesShown, groups: built.groups.length })} ▾
+              </button>
+            ) : (
+              <span className="hint" role="status" data-testid="whole-count">
+                {project ? t('network.whole.count', { papers: net.size, edges: edgesShown, groups: built.groups.length }) : t('network.whole.countOf', { papers: net.size, total: titles.size, edges: edgesShown, groups: built.groups.length })}
+              </span>
+            )}
+            <Popover anchor={countRef} open={missingOpen && missing.length > 0} onClose={() => setMissingOpen(false)} label={t('network.whole.missing.title', { count: missing.length })} placement="top-start" width={360} className="net-pop">
+              <div className="net-pop-body" data-testid="whole-missing">
+                <strong>{t('network.whole.missing.title', { count: missing.length })}</strong>
+                <p className="hint">{t('network.whole.missing.how')}</p>
+                <ul className="whole-missing-list">
+                  {missing.map(([id, title]) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => {
+                          setMissingOpen(false);
+                          onSelect(id);
+                        }}
+                        data-testid="whole-missing-item"
+                      >
+                        {safeText(title || t('network.untitled'))}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Popover>
             <details open={built.groups.length <= 6} className="whole-groups-box" onToggle={() => view.atFit() && fit(!reducedMotion())}>
               <summary>{t('network.whole.groupsTitle', { count: built.groups.length })}</summary>
               <ul className="whole-groups">

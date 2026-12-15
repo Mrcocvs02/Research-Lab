@@ -1309,3 +1309,50 @@
 .whole-link {
   font-weight: 600;
 }
+
+/* The papers left out of the whole network (no concepts): a short scrolling list in the popover of the count. */
+.whole-count {
+  text-align: left;
+}
+.whole-missing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.whole-missing-list .link {
+  text-align: left;
+}
+
+/* The papers of a Shift+click chain in order, under its pill (top left), each with the concepts that lead to the next. */
+.whole-chain {
+  position: absolute;
+  top: 44px;
+  left: 10px;
+  z-index: 4;
+  max-width: min(300px, calc(100% - 20px));
+  max-height: calc(100% - 60px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px 10px 6px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface);
+  box-shadow: var(--e-1);
+  font-size: var(--fs-small, 13px);
+}
+.whole-chain li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.whole-chain .link {
+  text-align: left;
+}
+.whole-chain .link.is-on {
+  font-weight: 600;
+}

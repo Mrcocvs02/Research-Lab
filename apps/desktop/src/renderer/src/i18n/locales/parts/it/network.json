@@ -531,7 +531,13 @@
         "broad": "Ampi",
         "medium": "Medi",
         "fine": "Fini"
-      }
+      },
+      "missing": {
+        "title_one": "{{count}} paper senza concetti, fuori dalla rete",
+        "title_other": "{{count}} paper senza concetti, fuori dalla rete",
+        "how": "Un paper entra nella rete con i concetti (tag) che condivide. Per collegare questi, assegna loro dei tag nella Libreria: a mano o importando le annotazioni. Clic su un titolo per aprire il paper."
+      },
+      "chain": "I paper della catena, in ordine"
     }
   }
 }

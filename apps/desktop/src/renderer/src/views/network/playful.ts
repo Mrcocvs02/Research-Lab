@@ -41,6 +41,11 @@ export function bfsPath(neighbors: (key: string) => Iterable<string>, a: string,
   return null;
 }
 
+/** The papers of a chain in order, each with up to `max` concepts its link to the next one shares (none for the last): the list beside a path. */
+export function chainSteps(keys: readonly string[], titleOf: (key: string) => string, sharedOf: (a: string, b: string) => readonly { name: string }[], max = 3): Array<{ key: string; title: string; via: string[] }> {
+  return keys.map((key, i) => ({ key, title: titleOf(key), via: i + 1 < keys.length ? sharedOf(key, keys[i + 1]!).slice(0, max).map((r) => r.name) : [] }));
+}
+
 /** What "Sorprendimi" found in an entity network: the two nodes and the numbers of the sentence. */
 export interface Surprise {
   a: string;

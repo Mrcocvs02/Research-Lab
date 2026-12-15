@@ -13,7 +13,7 @@ import { convexHull, inPolygon, type Pt } from './hulls';
 import { overlaps, pickLabels, shortLabel, type LabelCandidate } from './labelsLod';
 import { mapAction, nearestInDirection } from './mapKeyboard';
 import { relaxSmall } from './mapModel';
-import { bfsPath, pickSurprise, rng } from './playful';
+import { bfsPath, chainSteps, pickSurprise, rng } from './playful';
 import { QuadTree } from './quadtree';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -225,6 +225,16 @@ describe('shortest path', () => {
     expect(bfsPath(nb, 'a', 'd')).toEqual(['a', 'e', 'd']);
     expect(bfsPath(nb, 'a', 'a')).toEqual(['a']);
     expect(bfsPath(nb, 'a', 'y')).toBeNull();
+  });
+
+  it('lists the papers of a chain in order, each with the concepts leading to the next', () => {
+    const shared: Record<string, string[]> = { 'a|b': ['x', 'y', 'z', 'w'], 'b|c': ['q'] };
+    const steps = chainSteps(['a', 'b', 'c'], (k) => k.toUpperCase(), (p, q) => (shared[`${p}|${q}`] ?? []).map((name) => ({ name })));
+    expect(steps).toEqual([
+      { key: 'a', title: 'A', via: ['x', 'y', 'z'] },
+      { key: 'b', title: 'B', via: ['q'] },
+      { key: 'c', title: 'C', via: [] },
+    ]);
   });
 });
 

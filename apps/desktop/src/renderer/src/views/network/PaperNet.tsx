@@ -96,6 +96,8 @@ function groupColor(g: number, th: MapTheme): string {
  */
 export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Props) {
   const { t } = useTranslation();
+  // A folder tag (D-645) is said as such: "same folder: A › B".
+  const reasonName = (r: PaperNetworkEdge['reasons'][number]): string => (r.folder ? t('network.whole.sameFolder', { name: r.name }) : r.name);
   const lib = useApp().activeLibraryId ?? '';
   const docsVersion = useChangeVersion('documents');
   const taxVersion = useChangeVersion('taxonomy');
@@ -717,7 +719,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         {focus && link && (
           <span className="hc-line whole-link" data-testid="whole-link">
             {t('network.whole.linkedTo', { title: safeText(cutTitle(focus.label, 48)), strength: t(`network.blocks.legendShort.${link.strength}`) })}
-            {link.reasons.length > 0 ? ` — ${safeText(link.reasons.slice(0, 3).map((x) => x.name).join(', '))}` : ''}
+            {link.reasons.length > 0 ? ` — ${safeText(link.reasons.slice(0, 3).map(reasonName).join(', '))}` : ''}
           </span>
         )}
         {grp && grp.names.length > 0 && (
@@ -751,7 +753,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         <strong className="hc-title">{safeText(cutTitle(a.label, 70))}</strong>
         <span className="hc-line">↔ {safeText(cutTitle(c.label, 70))}</span>
         <span className="hc-line hint">{t(`network.blocks.legendShort.${link.strength}`)}</span>
-        {link.reasons.length > 0 && <span className="hc-line">{t('network.whole.shared', { list: safeText(link.reasons.slice(0, 6).map((x) => (x.anchor ? `${x.name} ★` : x.name)).join(', ')) })}</span>}
+        {link.reasons.length > 0 && <span className="hc-line">{t('network.whole.shared', { list: safeText(link.reasons.slice(0, 6).map((x) => (x.anchor ? `${reasonName(x)} ★` : reasonName(x))).join(', ')) })}</span>}
       </HoverCard>
     );
   })();
@@ -857,7 +859,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         )}
         {pathKeys && pathKeys.length > 1 && built && (
           <ol className="whole-chain" aria-label={t('network.whole.chain')} data-testid="whole-chain" onKeyDown={escChain}>
-            {chainSteps(pathKeys, (k) => net.nodes.get(k)?.label ?? t('network.untitled'), (a, b) => built.edgeOf.get(pairKey(net.nodes.get(a)?.id ?? a, net.nodes.get(b)?.id ?? b))?.reasons ?? []).map((st) => (
+            {chainSteps(pathKeys, (k) => net.nodes.get(k)?.label ?? t('network.untitled'), (a, b) => (built.edgeOf.get(pairKey(net.nodes.get(a)?.id ?? a, net.nodes.get(b)?.id ?? b))?.reasons ?? []).map((r) => ({ name: reasonName(r) }))).map((st) => (
               <li key={st.key}>
                 <button
                   type="button"

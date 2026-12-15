@@ -36,7 +36,7 @@ export async function editableFamily(s: MainServices, view: LibraryView, family:
   if (ref.kind === 'topic') values = (await areaModel(await s.runtime.require(), view, scope)).areas.map((a) => a.id);
   else if (ref.kind === 'root') {
     const root = byId.get(ref.value);
-    if (!root || root.parents.length > 0 || (root.family !== 'one' && root.family !== 'many')) throw new AppError('INVALID_REQUEST', 'This family cannot be edited', { reason: 'family' });
+    if (!root || root.parents.length > 0 || (root.family !== 'one' && root.family !== 'many') || root.origin === 'folder') throw new AppError('INVALID_REQUEST', 'This family cannot be edited', { reason: 'family' });
     kind = root.family;
     key = root.id;
     label = root.label;

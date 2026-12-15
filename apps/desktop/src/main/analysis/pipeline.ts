@@ -107,7 +107,7 @@ export async function analyseOne(a: AnalyseArgs): Promise<void> {
   let note = a.regenerate && !(await isApprovedNote(rt.store.dataDir, rec.id)) ? null : await readNote(rt.store.dataDir, rec.id);
   note ??= await generateNote(a);
   const tax = a.fields.includes('tags') ? await rt.store.readTaxonomy().catch(() => null) : null;
-  const allNodes: CandidateNode[] = (tax?.nodes ?? []).filter((n) => n.status === 'active').map((n) => ({ id: n.id, label: n.label, aliases: n.aliases, definition: n.definition, parents: n.parents, implies: n.implies, family: n.family }));
+  const allNodes: CandidateNode[] = (tax?.nodes ?? []).filter((n) => n.status === 'active').map((n) => ({ id: n.id, label: n.label, aliases: n.aliases, definition: n.definition, parents: n.parents, implies: n.implies, family: n.family, origin: n.origin }));
   // Only the values of the one/many families are offered (no keywords, no loose tags: D-493).
   const nodes = vocabularyNodes(allNodes);
   // Tags need a taxonomy to choose from (D-446: taxonomy first); without one the other fields are still derived.

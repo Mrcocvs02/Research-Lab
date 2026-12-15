@@ -250,7 +250,7 @@ async function tagOne(s: MainServices, ctx: AiCtx, run: Run, rec: DocumentRecord
   const { docMeta, retrieveCandidates, vocabularyNodes } = await import('@rl/ai/analysis');
   const tax = await rt.store.readTaxonomy().catch(() => null);
   const live = (tax?.nodes ?? []).filter((n) => n.status !== 'deprecated');
-  const allowed = vocabularyNodes(live.map((n) => ({ id: n.id, label: n.label, aliases: n.aliases, definition: n.definition, parents: n.parents, implies: n.implies, status: n.status, family: n.family })));
+  const allowed = vocabularyNodes(live.map((n) => ({ id: n.id, label: n.label, aliases: n.aliases, definition: n.definition, parents: n.parents, implies: n.implies, status: n.status, family: n.family, origin: n.origin })));
   const ctext = candidateText(rec, src.text);
   const cands = retrieveCandidates(ctext, allowed);
   const byId = new Map(allowed.map((n) => [n.id, n]));

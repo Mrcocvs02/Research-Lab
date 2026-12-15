@@ -281,10 +281,11 @@ export function withoutKeywords<T extends { id: string; parents: readonly string
 /**
  * The nodes the Topic areas are made of. Without families of the controlled vocabulary: every node but the keywords. With them:
  * only the biggest family that takes several values (the Topic of the cleanup); the other families (a generic value made a family of
- * its own, Method, ...) are offered by themselves in "Group by" and must not come back as areas of Topic (D-509).
+ * its own, Method, ...) are offered by themselves in "Group by" and must not come back as areas of Topic (D-509). The folder tags (D-645)
+ * are never areas: they say where a file is, not what it is about.
  */
-export function topicNodes<T extends { id: string; parents: readonly string[]; family?: string | undefined }>(nodes: readonly T[]): T[] {
-  const kept = withoutKeywords(nodes);
+export function topicNodes<T extends { id: string; parents: readonly string[]; family?: string | undefined; origin?: string | undefined }>(nodes: readonly T[]): T[] {
+  const kept = withoutKeywords(nodes).filter((n) => n.origin !== 'folder');
   const roots = kept.filter((n) => n.parents.length === 0 && (n.family === 'many' || n.family === 'one'));
   if (roots.length < 2) return kept;
   const byId = new Map(kept.map((n) => [n.id, n]));

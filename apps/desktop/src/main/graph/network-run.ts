@@ -30,8 +30,10 @@ export interface PreparedNetwork {
   input: NetworkInput & { names: Record<string, string> };
   /** SHA-256 of the weighted tags of every paper and of the parameters. */
   key: string;
-  /** Papers with at least `MIN_TAGS_FOR_NETWORK` tags in the network. */
+  /** Papers with at least `MIN_TAGS_FOR_NETWORK` tags in the network (folder tags not counted). */
   tagged: Set<string>;
+  /** The folder tags (D-645): a concept like any other, named "same folder" in the reasons. */
+  folders: Set<string>;
 }
 
 const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -39,7 +41,8 @@ const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 /**
  * Input of the network (design 4, "Alimentazione"): per paper its own taxonomy tags (not the keywords family, not deprecated nodes;
  * group tags are not nodes) with their weight, no closure over the ancestors; names are the labels. Papers without such a tag are
- * left out: they would only change the library size the idf and the floor are read from.
+ * left out: they would only change the library size the idf and the floor are read from. Folder tags (D-645) are concepts like the
+ * others (own folder 1.0, ancestors 0.4), but they do not count for `tagged`: they say nothing about the content.
  */
 export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): Promise<PreparedNetwork> {
   const nodes = new Map((view.tax?.nodes ?? []).map((n) => [n.id, n]));
@@ -47,6 +50,7 @@ export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): 
   const papers: Record<string, Record<string, number>> = {};
   const names: Record<string, string> = {};
   const tagged = new Set<string>();
+  const folders = new Set<string>();
   for (const [i, rec] of view.records.entries()) {
     // A breath for the event loop now and then: 2000 papers of 30 tags take a few hundred ms on a slow machine.
     if (i % 250 === 249) await new Promise((r) => setImmediate(r));
@@ -57,9 +61,10 @@ export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): 
       if (!n || n.status === 'deprecated' || keywords.has(id) || tags[id] !== undefined) continue;
       tags[id] = tagWeightOf(rec, id, n.mergedFrom);
       names[id] = n.label;
-      count++;
+      if (n.origin === 'folder') folders.add(id);
+      else count++;
     }
-    if (count === 0) continue;
+    if (Object.keys(tags).length === 0) continue;
     papers[rec.id] = tags;
     if (count >= MIN_TAGS_FOR_NETWORK) tagged.add(rec.id);
   }
@@ -68,7 +73,7 @@ export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): 
     const tags = papers[id] as Record<string, number>;
     h.update(JSON.stringify([id, Object.keys(tags).sort(byCodePoint).map((t) => [t, tags[t]])]));
   }
-  return { input: { papers, names }, key: h.digest('hex'), tagged };
+  return { input: { papers, names }, key: h.digest('hex'), tagged, folders };
 }
 
 const prepared = new WeakMap<object, Promise<PreparedNetwork>>();
@@ -198,7 +203,9 @@ export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags =
   const touches = (e: Network['edges'][number]): boolean => paper === undefined || e.source === paper || e.target === paper;
   const result: PaperNetworkResult = {
     mode,
-    edges: net.edges.filter((e) => touches(e) && inScope(e.source) && inScope(e.target)).map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) })),
+    edges: net.edges
+      .filter((e) => touches(e) && inScope(e.source) && inScope(e.target))
+      .map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name && !p.folders.has(r.conceptId)) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name, ...(p.folders.has(r.conceptId) ? { folder: true } : {}) })) })),
     isolated: net.isolated.filter((id) => inScope(id) && (paper === undefined || id === paper)),
     floor: net.floor,
     papers,

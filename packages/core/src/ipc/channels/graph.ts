@@ -49,7 +49,8 @@ export interface PaperNetworkEdge {
   displayWeight: number;
   belowFloor: boolean;
   sharedConcepts: number;
-  reasons: Array<{ conceptId: string; name: string; relevance: [number, number]; papersWithIt: number; anchor: boolean }>;
+  /** `folder`: the concept is a folder tag (D-645), shown as "same folder". */
+  reasons: Array<{ conceptId: string; name: string; relevance: [number, number]; papersWithIt: number; anchor: boolean; folder?: boolean }>;
 }
 export interface PaperNetworkResult {
   /** What the evidence of the scope uses (setting `graph.paperNetwork`; `auto`: tags when 70 % of the papers have 3 tags or more). */

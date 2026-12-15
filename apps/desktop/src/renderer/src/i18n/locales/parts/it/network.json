@@ -512,6 +512,7 @@
       "pinned": "Fissato qui · Alt+clic: liberalo",
       "announce": "{{title}} · {{group}} · {{links}} collegamenti",
       "shared": "Concetti condivisi: {{list}}",
+      "sameFolder": "stessa cartella: {{name}}",
       "path_one": "Catena più breve: {{count}} collegamento · Esc: togli",
       "path_other": "Catena più breve: {{count}} collegamenti · Esc: togli",
       "noPath": "Nessuna catena di collegamenti unisce questi due documenti.",

@@ -9,6 +9,7 @@ export interface CandidateNode extends GraphNode {
   definition?: string | undefined;
   status?: string | undefined;
   family?: 'one' | 'many' | 'keywords' | undefined;
+  origin?: string | undefined;
 }
 
 /** The nodes the AI may tag with: the values of the one/many families (no family roots, keywords or loose tags), §19.1.6. */

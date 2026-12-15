@@ -26,6 +26,8 @@ export interface VocabNode {
   parents: readonly string[];
   status?: string | undefined;
   family?: 'one' | 'many' | 'keywords' | undefined;
+  /** `folder`: a folder tag (D-645), kept by the app from the paths: never proposed, and its family does not make the library one with families. */
+  origin?: string | undefined;
 }
 
 /**
@@ -46,7 +48,8 @@ export interface Vocabulary {
   one: Set<string>;
 }
 
-export function vocabularyOf(nodes: readonly VocabNode[]): Vocabulary {
+export function vocabularyOf(all: readonly VocabNode[]): Vocabulary {
+  const nodes = all.filter((n) => n.origin !== 'folder');
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const rootOf = new Map<string, string>();
   const root = (id: string): string => {

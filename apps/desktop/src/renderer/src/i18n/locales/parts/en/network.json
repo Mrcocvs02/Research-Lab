@@ -512,6 +512,7 @@
       "pinned": "Pinned here · Alt+click: let it go",
       "announce": "{{title}} · {{group}} · {{links}} links",
       "shared": "Shared concepts: {{list}}",
+      "sameFolder": "same folder: {{name}}",
       "path_one": "Shortest chain: {{count}} link · Esc: clear",
       "path_other": "Shortest chain: {{count}} links · Esc: clear",
       "noPath": "No chain of links joins these two documents.",

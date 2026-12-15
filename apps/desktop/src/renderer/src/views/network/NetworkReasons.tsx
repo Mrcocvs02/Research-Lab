@@ -40,9 +40,10 @@ export function NetworkReasons({ docId, onOpen }: { docId: string; onOpen(docId:
           {e.reasons.slice(0, 4).map((r) => {
             const [here, there] = mine ? r.relevance : [r.relevance[1], r.relevance[0]];
             const vars = { here: num(here), there: num(there), count: r.papersWithIt };
+            const name = safeText(r.folder ? t('network.whole.sameFolder', { name: r.name }) : r.name);
             return (
-              <span key={r.conceptId} className="net-reason-concept" data-testid="net-reason-concept" data-anchor={r.anchor} aria-label={`${safeText(r.name)}: ${t('network.netReasons.aria', vars)}; ${t('network.netReasons.papers', vars)}`}>
-                {safeText(r.name)} {vars.here} · {vars.there} · {t('network.netReasons.papers', vars)}
+              <span key={r.conceptId} className="net-reason-concept" data-testid="net-reason-concept" data-anchor={r.anchor} aria-label={`${name}: ${t('network.netReasons.aria', vars)}; ${t('network.netReasons.papers', vars)}`}>
+                {name} {vars.here} · {vars.there} · {t('network.netReasons.papers', vars)}
               </span>
             );
           })}

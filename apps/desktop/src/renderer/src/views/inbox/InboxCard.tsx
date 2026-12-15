@@ -192,7 +192,8 @@ export function InboxCard({ item, folders, model, reasoning, models, onItem, onG
   };
 
   const lookup = item.lookup;
-  const lookupFailed = lookup.state === 'offline' || lookup.state === 'error' || lookup.state === 'not-found';
+  const unreadable = item.unreadable;
+  const lookupFailed = !unreadable && (lookup.state === 'offline' || lookup.state === 'error' || lookup.state === 'not-found');
   const hasBoth = item.metadata !== null && Object.values(item.detected).some((v) => v != null && !(Array.isArray(v) && v.length === 0));
   const tagsFromText = item.proposal.tagsFrom === 'ai' ? t('inbox.tagsFrom_ai') : item.proposal.tagsFrom === 'similar' ? t('inbox.tagsFrom_similar') : null;
   const conflict = item.conflictOf;
@@ -218,12 +219,12 @@ export function InboxCard({ item, folders, model, reasoning, models, onItem, onG
           </p>
           <p className="rh-line">
             {dropped && <span data-testid="inbox-target">{t('inbox.target', { name: safeText(name), folder: folderText })} · </span>}
-            {!lookupFailed && (
+            {!lookupFailed && !unreadable && (
               <span data-testid="inbox-lookup" data-state={lookup.state}>
                 {dataText}
               </span>
             )}
-            {!lookupFailed && ' · '}
+            {!lookupFailed && !unreadable && ' · '}
             {tagLabels.length > 0 ? t(dropped ? 'inbox.tagsLine' : 'inbox.tagsLineProposed', { tags: tagLabels.join(', ') }) : t('inbox.noTagsLine')}
           </p>
           {lookupFailed && (
@@ -235,6 +236,12 @@ export function InboxCard({ item, folders, model, reasoning, models, onItem, onG
               <Button size="sm" disabled={busy} onClick={() => void retry()} data-testid="inbox-lookup-retry">
                 {t('inbox.retry')}
               </Button>
+            </p>
+          )}
+          {unreadable && (
+            <p className="rh-issue" role="alert" data-testid="inbox-unreadable" data-reason={unreadable}>
+              <IconAlert size={16} />
+              <span>{t('inbox.unreadable', { reason: t(`inbox.unreadable_${unreadable}`, { defaultValue: t('inbox.unreadable_other') }) })}</span>
             </p>
           )}
           {dup && (

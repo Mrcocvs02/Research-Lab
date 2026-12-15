@@ -17,6 +17,8 @@ export const scanSummarySchema = z.object({
   extracted: z.number().int().nonnegative(),
   /** Documents whose text could not be extracted (still searchable by their metadata). */
   failed: z.number().int().nonnegative(),
+  /** Files the scan left out, each with its reason in the report (an empty file, a file that cannot be read). */
+  skipped: z.number().int().nonnegative().default(0),
 });
 
 /** State of the background scan and index of the active library. */
@@ -53,6 +55,8 @@ export const scanReportSchema = z.object({
   moved: reportIds,
   missing: reportIds,
   failed: reportIds,
+  /** Files that are not documents of the library, with the scanner's reason (`empty file`, `cannot read file (EACCES)`...). */
+  skipped: z.array(z.object({ path: z.string().max(1024), reason: z.string().max(200) })).max(SCAN_LIMITS.reportIds).default([]),
   truncated: z.boolean(),
 });
 export type ScanReport = z.infer<typeof scanReportSchema>;

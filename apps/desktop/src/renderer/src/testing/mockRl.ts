@@ -61,7 +61,7 @@ export function memoryBackend(init: { settings?: Partial<AppSettings>; profiles?
     claudeCode: { loggedIn: true as boolean | null, account: { email: 'user@example.test', organization: 'Example Org', plan: 'pro' } as AiAccount['claudeCode']['account'], supportsAuthCommands: true, path: '/tmp/claude' as string | null },
     apiKeyStored: false,
     test: { ok: true, ms: 1200, model: 'claude-haiku-5-5', usd: 0.001 as number | null, error: undefined as { code: string } | undefined },
-    scanReport: { finishedAt: null, summary: null, firstScan: false, added: [], changed: [], moved: [], missing: [], failed: [], truncated: false } as ScanReport,
+    scanReport: { finishedAt: null, summary: null, firstScan: false, added: [], changed: [], moved: [], missing: [], failed: [], skipped: [], truncated: false } as ScanReport,
     report: { documents: 0, dataBytes: 0, local: { index: 0, cache: 0, thumbs: 0, graph: 0, chats: 0, backups: 0 }, logsBytes: 0, process: { rssMb: 100, heapMb: 20, uptimeSec: 1, startupMs: 400 }, workers: 0 },
   };
   const jobs = new Map<string, Record<string, unknown>>();

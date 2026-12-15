@@ -51,6 +51,25 @@ export function enrichFromExtraction(cur: DocumentRecord, meta: ExtractedMeta | 
   return { ...next, extracted, updatedAt: now() };
 }
 
+/**
+ * The record after a text read: a permanent failure marks the file unreadable with its reason, a success clears the
+ * mark, a transient failure (retried by the next scan) changes nothing. Null when nothing changes.
+ */
+export function markReadable(
+  cur: DocumentRecord,
+  res: { ok: boolean; permanent?: boolean; reason?: string },
+  now: () => string = () => new Date().toISOString(),
+): DocumentRecord | null {
+  if (res.ok) {
+    if (!cur.unreadable) return null;
+    const { unreadable: _gone, ...rest } = cur;
+    return { ...rest, updatedAt: now() };
+  }
+  if (!res.permanent) return null;
+  const reason = (res.reason ?? 'unknown').slice(0, 100);
+  return cur.unreadable?.reason === reason ? null : { ...cur, unreadable: { reason }, updatedAt: now() };
+}
+
 /** True while the record's value of `field` is the one the extractor wrote (a guess), not set by the user or an import. */
 export function isExtractedValue(rec: DocumentRecord, field: Field): boolean {
   const written = rec.extracted?.[field];

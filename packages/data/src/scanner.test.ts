@@ -301,6 +301,20 @@ describe('scanner', () => {
     expect(res2.added.map((f) => f.path)).toEqual([bad]);
   });
 
+  it('an empty file is reported with its reason, not made a document (nor a copy of another empty file)', async () => {
+    await c.scan();
+    await write(c.abs('notes/empty.txt'), '');
+    await write(c.abs('papers/empty.pdf'), '');
+    const res = await c.scan({}, LATER);
+    expect(res.added).toEqual([]);
+    expect(res.duplicates).toEqual([]);
+    expect(res.errors).toEqual([
+      { path: 'notes/empty.txt', reason: 'empty file' },
+      { path: 'papers/empty.pdf', reason: 'empty file' },
+    ]);
+    expect(await c.store.documents.listIds()).toHaveLength(c.lib.manifest.files.length);
+  });
+
   it('does not mark a file missing when its folder cannot be listed right now', async () => {
     await c.scan();
     // Simulated by a scan restricted to a path that does not exist: nothing known lives there.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { documentRecordSchema, type DocumentRecord } from '@rl/core';
 import { buildIndexable, makeTaxonomyLookup } from './indexable.js';
-import { enrichFromExtraction, isExtractedValue } from './enrich.js';
+import { enrichFromExtraction, isExtractedValue, markReadable } from './enrich.js';
 
 const NOW = '2026-01-01T00:00:00.000Z';
 const rec = (over: Partial<DocumentRecord> = {}): DocumentRecord =>
@@ -69,5 +69,20 @@ describe('buildIndexable abstract (defect 7)', () => {
     expect((await buildIndexable(src, tax, rec())).abstract).toBeUndefined();
     const accepted = rec({ ai: { summary: ai('proposed', 'machine summary') } as never });
     expect((await buildIndexable(src, tax, accepted, { abstract: 'from text' })).abstract).toBe('machine summary');
+  });
+});
+
+describe('markReadable', () => {
+  it('marks a permanent failure with its reason, clears the mark on a success, leaves a transient failure alone', () => {
+    const bad = markReadable(rec(), { ok: false, permanent: true, reason: 'malformed' }, () => NOW)!;
+    expect(bad.unreadable).toEqual({ reason: 'malformed' });
+    expect(markReadable(bad, { ok: false, permanent: true, reason: 'malformed' })).toBeNull();
+    expect(markReadable(bad, { ok: false, permanent: true, reason: 'encrypted' })!.unreadable).toEqual({ reason: 'encrypted' });
+    expect(markReadable(rec(), { ok: false, permanent: false, reason: 'worker' })).toBeNull();
+    expect(markReadable(bad, { ok: false, permanent: false, reason: 'worker' })).toBeNull();
+    const fixed = markReadable(bad, { ok: true }, () => NOW)!;
+    expect(fixed.unreadable).toBeUndefined();
+    expect(documentRecordSchema.parse(fixed)).toEqual(fixed);
+    expect(markReadable(rec(), { ok: true })).toBeNull();
   });
 });

@@ -260,6 +260,7 @@ const libraryView = (snap: Snap, r: DocumentRecord, entry: Entry): InboxItem => 
     metadata: entry.metadata,
     duplicate: duplicateOf(snap, { selfId: r.id, id: r.id, hash: null, metas: [detected, meta] }),
     proposal: proposalOf(snap, entry, meta, null),
+    ...(r.unreadable ? { unreadable: r.unreadable.reason } : {}),
   };
 };
 

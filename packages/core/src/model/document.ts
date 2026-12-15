@@ -177,6 +177,12 @@ export const documentRecordSchema = z.object({
    * Cleared by whoever triages the document. `since` is when the scanner saw it.
    */
   inbox: z.object({ since: isoDateSchema, reason: z.enum(['new', 'changed']) }).optional(),
+  /**
+   * Set by the scan when the file's text cannot be read and a retry cannot help until the file changes, with the
+   * extractor's reason (`malformed`, `encrypted`, `unsupported-format`, `too-large`, `timeout`...). Cleared by the
+   * next successful read.
+   */
+  unreadable: z.object({ reason: z.string().max(L.shortText) }).optional(),
 
   /** Document type id (taxonomy.documentTypes). */
   type: z.string().max(L.shortText).nullable().default(null),

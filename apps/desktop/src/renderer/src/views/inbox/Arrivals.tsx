@@ -47,7 +47,8 @@ export function Arrivals({ model, reasoning, models }: { model: string; reasonin
   const replace = useCallback((item: InboxItem) => setItems((cur) => cur?.map((x) => (x.id === item.id ? item : x)) ?? cur), []);
   const groups = useMemo(() => {
     const all = items ?? [];
-    return { dropped: all.filter((i) => i.kind === 'dropped'), library: all.filter((i) => i.kind === 'library') };
+    const lib = all.filter((i) => i.kind === 'library');
+    return { dropped: all.filter((i) => i.kind === 'dropped'), library: lib.filter((i) => !i.unreadable), unreadable: lib.filter((i) => i.unreadable) };
   }, [items]);
   const livePicked = useMemo(() => (items ?? []).filter((i) => picked.has(i.id) && plain(i)), [items, picked]);
   const pickable = groups.dropped.filter(plain);
@@ -159,6 +160,19 @@ export function Arrivals({ model, reasoning, models }: { model: string; reasonin
           </header>
           <ul className="inbox-list" aria-label={t('inbox.listLabelLib')}>
             {groups.library.map((i) => row(i, false))}
+          </ul>
+        </section>
+      )}
+      {groups.unreadable.length > 0 && (
+        <section className="rh-group" aria-label={t('inbox.groupUnreadable')} data-testid="inbox-group-unreadable">
+          <header className="rh-group__head">
+            <div>
+              <p className="rh-caption">{t('inbox.groupUnreadable')}</p>
+              <p className="hint">{t('inbox.groupUnreadableHelp')}</p>
+            </div>
+          </header>
+          <ul className="inbox-list" aria-label={t('inbox.groupUnreadable')}>
+            {groups.unreadable.map((i) => row(i, false))}
           </ul>
         </section>
       )}

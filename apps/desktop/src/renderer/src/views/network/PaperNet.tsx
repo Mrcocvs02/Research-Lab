@@ -18,7 +18,7 @@ import { fromOklch, haloSprite, readableColor, readTheme, type MapTheme } from '
 import { communities, groupNames } from './communities';
 import { controlPoint, MAX_CURVED, quadAt } from './edges';
 import { MAX_NET_NODES, Network, REST, type NetEdge, type NetNode, type RawNode } from './forceSim';
-import { boundsOf, toScreenX, toScreenY } from './geometry';
+import { boundsOf, fitBeside, toScreenX, toScreenY } from './geometry';
 import { DocCard, HoverCard, useRestingHover } from './HoverCard';
 import { cutTitle, pickLabels, placeTopicLabels, type Box, type LabelCandidate, type TopicLabelItem } from './labelsLod';
 import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
@@ -129,6 +129,11 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const fitK = useRef(1);
   /** The legend over the bottom-left corner: the fit keeps the network off it. */
   const legendRef = useRef<HTMLDivElement>(null);
+  /** The legend box (or the chain list in its place) in the bottom-left corner: 12 px from the corner, 8 px of air. */
+  const legendCover = () => {
+    const el = legendRef.current;
+    return el ? { w: el.offsetWidth + 20, h: el.offsetHeight + 20 } : null;
+  };
   const countRef = useRef<HTMLButtonElement>(null);
   const [missingOpen, setMissingOpen] = useState(false);
   /** A fit asked by the last layout, done once the legend it must avoid is on screen (null: none). */
@@ -502,7 +507,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       if (shift && n && sel && net.nodes.has(sel) && sel !== n.key) {
         const p = bfsPath((k) => net.neighbors(k), sel, n.key);
         setPathKeys(p ?? []);
-        if (p) flyToKeys(p);
+        // Framed after the chain list is drawn: that list is the legend box now, and the view keeps the chain off it.
+        if (p) requestAnimationFrame(() => flyToKeys(p));
         setPinnedGroup(null);
         view.requestDraw();
         return;
@@ -528,11 +534,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       return { minX: bb.minX - 60, minY: bb.minY - 40, maxX: bb.maxX + 60, maxY: bb.maxY + 40 };
     },
     maxFit: () => 2.5,
-    cover() {
-      const el = legendRef.current;
-      // 12 px from the corner, 8 px of air.
-      return el ? { w: el.offsetWidth + 20, h: el.offsetHeight + 20 } : null;
-    },
+    cover: () => legendCover(),
     tick: () => net.tick() && net.heat > 0,
     // A drag moves the paper and pulls its neighbours like elastics; the rest of the network holds still (D-603).
     dragStart(n, wx, wy) {
@@ -602,7 +604,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     if (pts.length === 0) return;
     const bb = boundsOf(pts.map((n) => n.x), pts.map((n) => n.y), pts.length);
     const { w, h } = view.size.current;
-    view.flyTo((bb.minX + bb.maxX) / 2, (bb.minY + bb.maxY) / 2, Math.min(2.5, Math.min(w, h) / Math.max(bb.maxX - bb.minX + 200, bb.maxY - bb.minY + 200, 1)));
+    const v = fitBeside({ minX: bb.minX - 100, minY: bb.minY - 100, maxX: bb.maxX + 100, maxY: bb.maxY + 100 }, w, h, legendCover(), 2.5);
+    view.flyTo(v.cx, v.cy, v.k);
   }
   const lightGroup = (g: number | null) => {
     hoverGroup.current = g;
@@ -871,7 +874,18 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         {!loading && res?.mode === 'text' && <Pill testId="whole-text-mode">{t('network.whole.textMode')}</Pill>}
         {!loading && built && built.total > MAX_NET_NODES && <Pill testId="whole-capped">{t('network.whole.capped', { shown: MAX_NET_NODES, total: built.total })}</Pill>}
         {built && net.size > 0 && (
-          <div ref={legendRef} className="net-legend-box whole-legend" data-testid="whole-legend">
+          <div
+            ref={legendRef}
+            className="net-legend-box whole-legend"
+            data-testid="whole-legend"
+            // Esc in the chain list (after clicking one of its papers) clears the chain, as it does on the canvas.
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !pathKeys) return;
+              e.stopPropagation();
+              setPathKeys(null);
+              view.canvas.current?.focus();
+            }}
+          >
             {missing.length > 0 ? (
               <button ref={countRef} type="button" className="link hint whole-count" aria-haspopup="dialog" aria-expanded={missingOpen} onClick={() => setMissingOpen((o) => !o)} data-testid="whole-count">
                 {t('network.whole.countOf', { papers: net.size, total: titles.size, edges: edgesShown, groups: built.groups.length })} ▾

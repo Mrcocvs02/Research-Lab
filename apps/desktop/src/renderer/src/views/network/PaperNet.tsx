@@ -7,6 +7,7 @@ import { ErrorNote } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { useChangeVersion } from '../../lib/events';
 import { rl } from '../../lib/rl';
+import { RlError } from '../../lib/rl-error';
 import { isDarkTheme } from '../../lib/theme';
 import { useLocalFlag } from '../../lib/useLocalFlag';
 import { useLocalChoice } from '../../lib/useLocalString';
@@ -99,14 +100,15 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const docsVersion = useChangeVersion('documents');
   const taxVersion = useChangeVersion('taxonomy');
   const net = useMemo(() => new Network(), []);
-  const [project, setProject] = useState('');
+  // The scope and the Show options are kept per library (D-624).
+  const [project, setProject] = useLocalChoice<string>(`rl.whole.scope.${lib}`, null, '');
   const [res, setRes] = useState<PaperNetworkResult | null>(null);
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [showWeak, setShowWeak] = useLocalFlag('rl.whole.weak', false);
-  const [showIsolated, setShowIsolated] = useLocalFlag('rl.whole.isolated', true);
-  const [detail, setDetail] = useLocalChoice<Detail>('rl.whole.detail', DETAILS, 'medium');
+  const [showWeak, setShowWeak] = useLocalFlag(`rl.whole.weak.${lib}`, false);
+  const [showIsolated, setShowIsolated] = useLocalFlag(`rl.whole.isolated.${lib}`, true);
+  const [detail, setDetail] = useLocalChoice<Detail>(`rl.whole.detail.${lib}`, DETAILS, 'medium');
   const [built, setBuilt] = useState<Built | null>(null);
   const [pinnedGroup, setPinnedGroup] = useState<number | null>(null);
   const [hover, setHover] = useRestingHover<{ key: string }>(80);
@@ -153,6 +155,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       },
       (e: unknown) => {
         if (!live) return;
+        // A remembered project that no longer exists: back to the whole library.
+        if (project && RlError.from(e).code === 'NOT_FOUND') return setProject('');
         setError(e);
         setLoading(false);
       },

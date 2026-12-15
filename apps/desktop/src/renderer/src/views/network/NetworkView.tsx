@@ -13,6 +13,7 @@ import { takeMapStart } from '../../lib/mapStartIntent';
 import { MAP_INTENT_EVENT, takeMapIntent } from '../../lib/mapIntent';
 import { useLocalFlag } from '../../lib/useLocalFlag';
 import { useNav } from '../../lib/nav';
+import { useApp } from '../../state/app-context';
 import { canRead, useReader } from '../../lib/reader';
 import { rl } from '../../lib/rl';
 import { useDocTitle } from '../chat/useLabels';
@@ -45,6 +46,8 @@ const NetworkReasons = lazyView(() => import('./NetworkReasons').then((m) => ({ 
 const TABS = ['map', 'whole', 'network', 'explore', 'surprising'] as const;
 type Tab = (typeof TABS)[number];
 const PHASES: Phase[] = ['vectors', 'similarity', 'clusters', 'layout'];
+/** The Back / Forward stack of each library while the app runs: leaving the Map and coming back finds its tab and its history (D-624). */
+const navMemory = new Map<string, NavStack>();
 
 /** What the neighbourhood gives the panel of the selected paper: "Find a bridge" and "Find links". */
 export interface NetCtl {
@@ -149,8 +152,12 @@ export function NetworkView() {
   const detailW = useResizable('rl.w.netDetail', { def: 320, min: 260, max: 520 });
   const model = useGraphModel();
   const scopes = useScopeOptions();
-  const [tab, setTab] = useState<Tab>('map');
-  const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['map']));
+  const lib = useApp().activeLibraryId ?? '';
+  // The Back / Forward stack common to the Map and the Neighbourhood (50 states), and the tab of its current state.
+  const [navStack, setNavStack] = useState<NavStack>(() => navMemory.get(lib) ?? emptyNav());
+  useEffect(() => void navMemory.set(lib, navStack), [lib, navStack]);
+  const [tab, setTab] = useState<Tab>(() => currentNav(navStack)?.tab ?? 'map');
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set([tab]));
   const [doc, setDocState] = useState<string | null>(null);
   const [entity, setEntity] = useState<{ node: EntityNode; mode: EntityMode } | null>(null);
   const [entityData, setEntityData] = useState<EntityNetwork | null>(null);
@@ -174,8 +181,6 @@ export function NetworkView() {
   const [strictness, setStrictness] = useState<Strictness>('normal');
   const [pathFrom, setPathFrom] = useState<string | null>(null);
   const [family, setFamily] = useFamily();
-  // The Back / Forward stack common to the Map and the Neighbourhood (50 states).
-  const [navStack, setNavStack] = useState<NavStack>(emptyNav);
   const restored = useRef<NavState | null>(null);
   // Where Explore is and which rings of the neighbourhood are open: states of their sections, so Back stays inside them.
   const [exLoc, setExLoc] = useState<Loc | null>(null);

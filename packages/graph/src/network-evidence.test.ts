@@ -5,7 +5,7 @@ import { DISPLAY_WEIGHT, PPR_DEFAULTS, type Network, type NetworkEdge } from './
 
 const tagEdge = (source: string, target: string, strength: NetworkEdge['strength']): NetworkEdge =>
   ({ source, target, score: 0.1, strength, displayWeight: DISPLAY_WEIGHT[strength], belowFloor: false, sharedConcepts: 2, reasons: [] });
-const net = (edges: NetworkEdge[]): Network => ({ edges, isolated: [], floor: 0.05, params: PPR_DEFAULTS });
+const net = (edges: NetworkEdge[]): Network => ({ edges, links: [], isolated: [], floor: 0.05, params: PPR_DEFAULTS });
 
 const base: EvidenceEdge[] = [
   { a: 'p1', b: 'p2', e: 0.4, kinds: ['similar'], w: 0.4 },

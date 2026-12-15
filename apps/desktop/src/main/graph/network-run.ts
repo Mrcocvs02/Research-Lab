@@ -19,7 +19,7 @@ import { keywordTagIds, loadView, scopeIds, type LibraryView } from './view.js';
 type Scope = { folder?: string | undefined; projectId?: string | undefined; tagId?: string | undefined } | undefined;
 
 /** A new value when the network or its input change meaning: older cache files are then ignored. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 /** Largest cache file read (about 1 KB per edge; 2000 papers give some 10,000 edges). */
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 /** `auto` uses the network when at least this share of the papers in view have `MIN_TAGS_FOR_NETWORK` tags. */
@@ -105,7 +105,7 @@ async function readCache(file: string): Promise<{ key: string; net: Network } | 
     const info = await stat(file);
     if (!info.isFile() || info.size > MAX_CACHE_BYTES) return null;
     const raw = JSON.parse(await readFile(file, 'utf8')) as { version?: unknown; key?: unknown; net?: Partial<Network> };
-    if (raw.version !== CACHE_VERSION || typeof raw.key !== 'string' || !Array.isArray(raw.net?.edges) || !Array.isArray(raw.net?.isolated)) return null;
+    if (raw.version !== CACHE_VERSION || typeof raw.key !== 'string' || !Array.isArray(raw.net?.edges) || !Array.isArray(raw.net?.links) || !Array.isArray(raw.net?.isolated)) return null;
     return { key: raw.key, net: raw.net as Network };
   } catch {
     return null;
@@ -195,10 +195,15 @@ export async function scopedNetwork(s: MainServices, scope: Scope, onlyForTags =
   const stored = paper === undefined ? null : await storedNetwork(s, rt, p);
   if (paper !== undefined && !stored) return { result: { mode, edges: [], isolated: [], floor: 0, papers, cached: false, pending: true }, tagged: p.tagged };
   const { net, cached } = stored ? { net: stored, cached: true } : await networkOf(s, rt, p);
-  const touches = (e: Network['edges'][number]): boolean => paper === undefined || e.source === paper || e.target === paper;
+  type Pair = Pick<Network['links'][number], 'source' | 'target' | 'reasons'>;
+  const touches = (e: Pair): boolean => paper === undefined || e.source === paper || e.target === paper;
+  // In the scope, with the reasons named by the current labels.
+  const pick = <E extends Pair>(list: readonly E[]): E[] =>
+    list.filter((e) => touches(e) && inScope(e.source) && inScope(e.target)).map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) }));
   const result: PaperNetworkResult = {
     mode,
-    edges: net.edges.filter((e) => touches(e) && inScope(e.source) && inScope(e.target)).map((e) => (e.reasons.every((r) => (p.input.names[r.conceptId] ?? r.name) === r.name) ? e : { ...e, reasons: e.reasons.map((r) => ({ ...r, name: p.input.names[r.conceptId] ?? r.name })) })),
+    edges: pick(net.edges),
+    links: pick(net.links),
     isolated: net.isolated.filter((id) => inScope(id) && (paper === undefined || id === paper)),
     floor: net.floor,
     papers,

@@ -11,12 +11,14 @@ export interface WeightedLink {
 }
 
 export const MIN = 0.1;
-export const STEP = 0.01;
 const DEGENERATE = 0.15;
 const GIANT_SHARE = 0.8;
-/** Two decimals, as the slider steps (weights are compared at that grain: no step hides a link it shows). */
-const snap = (x: number): number => Math.round(x / STEP) * STEP;
-const down = (x: number): number => Math.floor(x / STEP + 1e-9) * STEP;
+/** Weights are compared at this grain (three decimals), so a slider value never hides a link it shows. */
+const GRAIN = 0.001;
+const snap = (x: number): number => Math.round(x / GRAIN) * GRAIN;
+const down = (x: number): number => Math.floor(x / GRAIN + 1e-9) * GRAIN;
+/** Slider step: hundredths, thousandths on a narrow range (a library whose best pair stands far above the rest). */
+export const stepOf = (r: Pick<ThresholdRange, 'min' | 'max'>): number => (r.max - r.min >= 0.1 ? 0.01 : GRAIN);
 
 /** The links kept at threshold `t`. */
 export function linksAt<T extends WeightedLink>(links: readonly T[], t: number): T[] {
@@ -69,7 +71,8 @@ export function thresholdRange(links: readonly WeightedLink[], min = MIN): Thres
 export function thresholdFor(range: Pick<ThresholdRange, 'min' | 'max'>, count: (t: number) => number, target: number): number {
   let best = range.min;
   let gap = Infinity;
-  for (let t = range.min; t <= range.max + 1e-9; t += STEP) {
+  const step = stepOf(range);
+  for (let t = range.min; t <= range.max + 1e-9; t += step) {
     const d = Math.abs(count(t) - target);
     if (d <= gap) {
       gap = d;

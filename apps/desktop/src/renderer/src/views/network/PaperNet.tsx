@@ -23,7 +23,7 @@ import { DocCard, HoverCard, useRestingHover } from './HoverCard';
 import { cutTitle, pickLabels, placeTopicLabels, type Box, type LabelCandidate, type TopicLabelItem } from './labelsLod';
 import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
 import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
-import { linksAt, STEP, thresholdFor, thresholdRange } from './threshold';
+import { linksAt, stepOf, thresholdFor, thresholdRange } from './threshold';
 import { pack } from './wholeLayout';
 import { NodeSearch } from './NodeSearch';
 import { bfsPath, chainSteps, rng } from './playful';
@@ -192,7 +192,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     const shownAt = (t: number) => linksAt(res.links ?? [], t).map(asEdge).filter(visible);
     const range = thresholdRange(res.links ?? []);
     const fallback = thresholdFor(range, (t) => shownAt(t).length, res.edges.filter(visible).length);
-    return { range, shownAt, fallback };
+    const step = stepOf(range);
+    return { range, shownAt, fallback, step, digits: step < 0.01 ? 3 : 2 };
   }, [res, showWeak]);
   const threshold = thr ? Math.min(thr.range.max, Math.max(thr.range.min, savedT ? Number(savedT) || thr.fallback : thr.fallback)) : 0;
   // Without links (an older main process) the curated edges are shown as before.
@@ -847,15 +848,15 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
               type="range"
               min={thr.range.min}
               max={thr.range.max}
-              step={STEP}
+              step={thr.step}
               value={threshold}
               disabled={thr.range.max <= thr.range.min}
               onChange={(e) => setSavedT(e.target.value)}
-              aria-valuetext={t('network.whole.thresholdValue', { value: threshold.toFixed(2), count: shown.length })}
+              aria-valuetext={t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
               data-testid="whole-threshold"
             />
             <output className="hint" data-testid="whole-threshold-value">
-              {t('network.whole.thresholdValue', { value: threshold.toFixed(2), count: shown.length })}
+              {t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
             </output>
           </label>
         )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linksAt, thresholdFor, thresholdRange } from './threshold';
+import { linksAt, stepOf, thresholdFor, thresholdRange } from './threshold';
 
 const L = (source: string, target: string, weight: number) => ({ source, target, weight });
 
@@ -47,5 +47,12 @@ describe('thresholdFor', () => {
     expect(thresholdFor({ min: 0.1, max: 0.8 }, count, 2)).toBeCloseTo(0.6);
     expect(thresholdFor({ min: 0.1, max: 0.8 }, count, 10)).toBeCloseTo(0.2);
     expect(thresholdFor({ min: 0.1, max: 0.5 }, count, 1)).toBeCloseTo(0.5);
+  });
+
+  it('steps by thousandths on a narrow range', () => {
+    expect(stepOf({ min: 0.1, max: 0.13 })).toBe(0.001);
+    expect(stepOf({ min: 0.1, max: 0.4 })).toBe(0.01);
+    const links = [L('a', 'b', 0.125), L('b', 'c', 0.112), L('c', 'd', 0.105)];
+    expect(thresholdFor({ min: 0.1, max: 0.13 }, (t) => linksAt(links, t).length, 2)).toBeCloseTo(0.112);
   });
 });

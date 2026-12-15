@@ -12,7 +12,7 @@ import { loadPack } from '../vocab-pack/packs.js';
 import { activeState } from '../vocab-pack/state.js';
 
 /**
- * Import of annotation files (D-581): each file names its paper by arXiv id or DOI (never by file name); its tags join existing
+ * Import of annotation files (D-581): each file names its paper by arXiv id, DOI or document id (`doc:<id>`, D-637), never by file name; its tags join existing
  * nodes by the reuse-first rule (`match.ts`) or become new nodes (origin `import`, under the node of their `broader` tag when there
  * is one, else at the root). Tags the paper already carries are left alone. Everything is ONE logged change (undo restores the
  * library and the taxonomy), and a second import of the same files changes nothing.
@@ -121,7 +121,8 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
   const docs = new Map<string, DocPlan>();
   for (const { file, data } of files) {
     const hits = new Map<string, DocumentRecord>();
-    for (const r of [...(data.arxivId ? (byArxiv.get(data.arxivId) ?? []) : []), ...(data.doi ? (byDoi.get(data.doi) ?? []) : [])]) hits.set(r.id, r);
+    const own = data.docId ? records.find((r) => r.id === data.docId && !r.missing) : undefined;
+    for (const r of [...(own ? [own] : []), ...(data.arxivId ? (byArxiv.get(data.arxivId) ?? []) : []), ...(data.doi ? (byDoi.get(data.doi) ?? []) : [])]) hits.set(r.id, r);
     if (hits.size !== 1) {
       counts.unmatched.push({ file, paperId: data.paperId, reason: hits.size === 0 ? 'none' : 'ambiguous' });
       continue;

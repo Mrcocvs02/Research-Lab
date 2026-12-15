@@ -13,6 +13,7 @@ import { takeMapStart } from '../../lib/mapStartIntent';
 import { MAP_INTENT_EVENT, takeMapIntent } from '../../lib/mapIntent';
 import { useLocalFlag } from '../../lib/useLocalFlag';
 import { useNav } from '../../lib/nav';
+import { useApp } from '../../state/app-context';
 import { canRead, useReader } from '../../lib/reader';
 import { rl } from '../../lib/rl';
 import { useDocTitle } from '../chat/useLabels';
@@ -139,6 +140,10 @@ function DocDetail({ docId, onClose, onNetwork, onPathStart, tagLabel, onOpenDoc
   );
 }
 
+/** The Map's steps outlive the view (it is unmounted when the window goes elsewhere), so Back and Forward of the window find
+ * them again: one stack per library, the last one only. */
+let keptNav: { library: string; stack: NavStack } | null = null;
+
 /**
  * Network section: the model status and build, the 2D map with clusters, the expandable network, the zoomable
  * exploration and the "close but do not look it" pairs. A tab that was opened stays mounted (hidden), so its context
@@ -175,8 +180,11 @@ export function NetworkView() {
   const [pathFrom, setPathFrom] = useState<string | null>(null);
   const [family, setFamily] = useFamily();
   // The Back / Forward stack common to the Map and the Neighbourhood (50 states).
-  const [navStack, setNavStack] = useState<NavStack>(emptyNav);
+  const library = useApp().activeProfile?.id ?? '';
+  const [navStack, setNavStack] = useState<NavStack>(() => (keptNav?.library === library ? keptNav.stack : emptyNav()));
   const restored = useRef<NavState | null>(null);
+  // Coming back to the Map: its last place is shown again, and the first state of the fresh view is not a step of its own.
+  const restoring = useRef(currentNav(navStack) !== null);
   // Where Explore is and which rings of the neighbourhood are open: states of their sections, so Back stays inside them.
   const [exLoc, setExLoc] = useState<Loc | null>(null);
   const [exRestore, setExRestore] = useState<{ loc: Loc; nonce: number } | undefined>(undefined);
@@ -237,6 +245,11 @@ export function NetworkView() {
 
   const navState: NavState = { tab, family, doc, center: start?.id ?? null, path: path ? [path.a, path.b] : null, ex: exLoc ?? undefined, rings, view: views };
   useEffect(() => {
+    if (restoring.current) {
+      restoring.current = false;
+      goTo(navStack);
+      return;
+    }
     const r = restored.current;
     restored.current = null;
     // While the rings of a restored state open one after the other, the steps on the way are not new states.
@@ -271,35 +284,15 @@ export function NetworkView() {
   };
   const goBack = () => canBack(navStack) && goTo(stepBack(navStack));
   const goForward = () => canForward(navStack) && goTo(stepForward(navStack));
-  const navAct = useRef({ goBack, goForward, can: [false, false] });
-  navAct.current = { goBack, goForward, can: [canBack(navStack), canForward(navStack)] };
-  // Alt+Left / Alt+Right and the side buttons of the mouse; when there is nothing to go back to the application's own Back gets them.
+  const navAct = useRef({ goBack, goForward });
+  navAct.current = { goBack, goForward };
+  // Back and Forward of the window (top bar, Alt+arrows, mouse buttons) walk the Map's steps first: one history (D-633).
   useEffect(() => {
-    const editable = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
-    const act = (dir: -1 | 1, e: Event): void => {
-      const a = navAct.current;
-      if (!a.can[dir < 0 ? 0 : 1]) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (dir < 0) a.goBack();
-      else a.goForward();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || editable(e.target)) return;
-      if (e.key === 'ArrowLeft') act(-1, e);
-      else if (e.key === 'ArrowRight') act(1, e);
-    };
-    const onMouse = (e: MouseEvent) => {
-      if (e.button === 3) act(-1, e);
-      else if (e.button === 4) act(1, e);
-    };
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('mouseup', onMouse, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('mouseup', onMouse, true);
-    };
-  }, []);
+    keptNav = { library, stack: navStack };
+    nav.setInner({ canBack: canBack(navStack), canForward: canForward(navStack), back: () => navAct.current.goBack(), forward: () => navAct.current.goForward() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navStack]);
+  useEffect(() => () => nav.setInner(null), [nav.setInner]);
   const askMap = (i: { macro?: boolean; select?: string[]; move?: string[] }) => {
     setMapReq((cur) => ({ ...i, nonce: (cur?.nonce ?? 0) + 1 }));
     show('map');
@@ -405,14 +398,6 @@ export function NetworkView() {
           </p>
         )}
         <div className="net-row">
-          <span className="vic-nav" role="group" aria-label={t('vicinity.history')}>
-            <button type="button" className="icon-button" onClick={goBack} disabled={!canBack(navStack)} title={t('vicinity.back')} aria-label={t('vicinity.back')} data-testid="map-back">
-              <span aria-hidden="true">←</span>
-            </button>
-            <button type="button" className="icon-button" onClick={goForward} disabled={!canForward(navStack)} title={t('vicinity.forward')} aria-label={t('vicinity.forward')} data-testid="map-forward">
-              <span aria-hidden="true">→</span>
-            </button>
-          </span>
           <div role="tablist" aria-label={t('network.tabs')} className="rl-seg rl-seg--md net-tabs">
             {TABS.map((id, i) => (
               <button key={id} type="button" role="tab" id={`net-tab-${id}`} aria-selected={tab === id} aria-controls={`net-panel-${id}`} tabIndex={tab === id ? 0 : -1} className={tab === id ? 'rl-seg__opt is-on' : 'rl-seg__opt'} onClick={() => show(id)} onKeyDown={(e) => tabKeys(e, i)} data-testid={`net-tab-${id}`}>

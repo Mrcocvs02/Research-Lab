@@ -38,7 +38,7 @@ const fresh = (base: string, taken: Set<string>): string => {
   return id;
 };
 
-type Doc = Pick<DocumentRecord, 'id' | 'path' | 'tags' | 'tagMeta'>;
+type Doc = Pick<DocumentRecord, 'id' | 'path' | 'tags' | 'tagMeta' | 'missing'>;
 
 export interface FolderPlan {
   taxonomy: TaxonomyFile | null;
@@ -49,10 +49,15 @@ export interface FolderPlan {
   renamed: Array<{ from: string; to: string }>;
 }
 
-/** What one sync changes. Pure: `now` stamps the new weights and projects. */
+/**
+ * What one sync changes. Pure: `now` stamps the new weights and projects. Only the documents the scan finds hold a folder up; a missing one
+ * keeps the tags of the folders that still exist and stays in its folder projects (shown there as missing), so a file that is away for a
+ * while loses nothing.
+ */
 export function planFolderSync(tax: TaxonomyFile, docs: readonly Doc[], projects: readonly Project[], now: string): FolderPlan {
+  const live = docs.filter((d) => !d.missing);
   const wanted = new Set<string>();
-  for (const d of docs) for (const f of foldersOf(d.path)) wanted.add(f);
+  for (const d of live) for (const f of foldersOf(d.path)) wanted.add(f);
 
   // 1. Tags: the family root, the folder nodes by path, renames, new and gone folders.
   const nodes = tax.nodes.map((n) => ({ ...n }));
@@ -68,7 +73,7 @@ export function planFolderSync(tax: TaxonomyFile, docs: readonly Doc[], projects
   for (const p of gone) {
     const node = byPath.get(p)!;
     const votes = new Map<string, number>();
-    for (const d of docs) {
+    for (const d of live) {
       if (!d.tags.includes(node.id)) continue;
       const to = foldersOf(d.path)[depthOf(p) - 1];
       if (to !== undefined && open.has(to)) votes.set(to, (votes.get(to) ?? 0) + 1);
@@ -94,20 +99,22 @@ export function planFolderSync(tax: TaxonomyFile, docs: readonly Doc[], projects
     const parent = parentOf(p);
     n.parents = [parent === null ? root!.id : byPath.get(parent)!.id];
   }
-  const live = new Set([...byPath.values()].map((n) => n.id));
-  if (root && live.size > 0) live.add(root.id);
-  const nextNodes = nodes.filter((n) => n.origin !== 'folder' || n.status === 'deprecated' || live.has(n.id));
+  const kept = new Set([...byPath.values()].map((n) => n.id));
+  if (root && kept.size > 0) kept.add(root.id);
+  const nextNodes = nodes.filter((n) => n.origin !== 'folder' || n.status === 'deprecated' || kept.has(n.id));
   const taxonomy = canonical(nextNodes) === canonical(tax.nodes) ? null : { ...tax, nodes: nextNodes };
 
   // 2. Documents: their folder tags and weights.
   const docPlan: FolderPlan['docs'] = new Map();
   for (const d of docs) {
-    const chain = foldersOf(d.path).map((f) => byPath.get(f)!.id);
-    const tags = [...d.tags.filter((t) => !allFolderIds.has(t)), ...chain];
+    const folders = foldersOf(d.path);
+    const chain = folders.flatMap((f) => (byPath.has(f) ? [{ id: byPath.get(f)!.id, direct: f === folders[folders.length - 1] }] : []));
+    const ids = chain.map((c) => c.id);
+    const tags = [...d.tags.filter((t) => !allFolderIds.has(t)), ...ids];
     const meta: NonNullable<DocumentRecord['tagMeta']> = {};
-    for (const [k, m] of Object.entries(d.tagMeta ?? {})) if (!allFolderIds.has(k) || chain.includes(k)) meta[k] = m;
-    chain.forEach((id, i) => {
-      const relevance = i === chain.length - 1 ? FOLDER_DIRECT : FOLDER_ANCESTOR;
+    for (const [k, m] of Object.entries(d.tagMeta ?? {})) if (!allFolderIds.has(k) || ids.includes(k)) meta[k] = m;
+    chain.forEach(({ id, direct }) => {
+      const relevance = direct ? FOLDER_DIRECT : FOLDER_ANCESTOR;
       if (meta[id]?.relevance !== relevance || meta[id]?.model !== 'folder') meta[id] = { relevance, model: 'folder', at: now };
     });
     const tagMeta = Object.keys(meta).length > 0 ? meta : undefined;
@@ -135,7 +142,12 @@ export function planFolderSync(tax: TaxonomyFile, docs: readonly Doc[], projects
   }
   const takenProjects = new Set(projects.map((p) => p.id));
   const membersOf = new Map<string, string[]>();
-  for (const d of docs) for (const f of foldersOf(d.path)) (membersOf.get(f) ?? membersOf.set(f, []).get(f)!).push(d.id);
+  for (const d of live) for (const f of foldersOf(d.path)) (membersOf.get(f) ?? membersOf.set(f, []).get(f)!).push(d.id);
+  const docById = new Map(docs.map((d) => [d.id, d]));
+  const awayIn = (docId: string, f: string): boolean => {
+    const d = docById.get(docId);
+    return d !== undefined && d.missing && foldersOf(d.path).includes(f);
+  };
   for (const f of [...wanted].sort((a, b) => depthOf(a) - depthOf(b) || (a < b ? -1 : 1))) {
     if (byFolder.has(f)) continue;
     const id = fresh(hashId('folder', f), takenProjects);
@@ -150,9 +162,9 @@ export function planFolderSync(tax: TaxonomyFile, docs: readonly Doc[], projects
       continue;
     }
     const ids = (membersOf.get(f) ?? []).slice(0, PROJECT_LIMITS.members);
-    const keep = new Set(ids);
+    const keep = new Set([...ids, ...p.members.filter((m) => awayIn(m.docId, f)).map((m) => m.docId)]);
     const have = new Set(p.members.map((m) => m.docId));
-    const members = [...p.members.filter((m) => keep.has(m.docId)), ...ids.filter((d) => !have.has(d)).map((docId) => ({ docId, addedAt: now }))];
+    const members = [...p.members.filter((m) => keep.has(m.docId)), ...ids.filter((d) => !have.has(d)).map((docId) => ({ docId, addedAt: now }))].slice(0, PROJECT_LIMITS.members);
     const readingPlan = p.readingPlan.filter((i) => keep.has(i.docId));
     const parent = parentOf(f);
     const parentId = parent === null ? undefined : byFolder.get(parent)?.id;

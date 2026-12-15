@@ -120,6 +120,20 @@ describe('syncFolders', () => {
     expect((await store.projects.get('mine'))!.members.map((m) => m.docId)).toEqual([hex(1)]);
   });
 
+  it('a document the scan no longer finds holds no folder up, and stays in its folder project as missing', async () => {
+    await seed([doc(1, 'a/x.pdf'), doc(2, 'a/y.pdf'), doc(3, 'b/z.pdf')]);
+    await org.syncFolders();
+    await store.documents.update(hex(1), (c) => ({ ...(c as DocumentRecord), missing: true }));
+    await store.documents.update(hex(3), (c) => ({ ...(c as DocumentRecord), missing: true }));
+    await org.syncFolders();
+    expect(await labels(1)).toEqual(['a=1']);
+    expect(await labels(3)).toEqual([]);
+    const [pa, pb] = await folderProjects();
+    expect(pa!.members.map((m) => m.docId).sort()).toEqual([hex(1), hex(2)]);
+    expect(pb!.status).toBe('archived');
+    expect((await store.readTaxonomy()).nodes.some((n) => n.label === 'b')).toBe(false);
+  });
+
   it('is undone as one change', async () => {
     await seed([doc(1, 'a/x.pdf', { tags: ['topic'] }), doc(2, 'a/y.pdf')]);
     const r = await org.syncFolders();

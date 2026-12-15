@@ -63,3 +63,16 @@ describe('paper network v3: parity with the reference', () => {
     expect(() => buildNetwork({ papers: fx.papers }, params, { signal: ctl.signal })).toThrow(/aborted/);
   });
 });
+
+describe('folder tags as concepts (D-645)', () => {
+  it('two papers alone in a small folder get a strong link anchored on it; a folder holding more than anchorDf of the library is no anchor', () => {
+    const papers: Record<string, Record<string, number>> = {};
+    // 12 papers: `small` holds 2 (direct folder 1.0), `big` holds the other 10 (4 of them also share a concept); `root` is everyone's ancestor (0.4).
+    for (let i = 0; i < 12; i++) papers[`p${i}`] = { root: 0.4, ...(i < 2 ? { small: 1 } : { big: 1 }), ...(i >= 2 && i < 6 ? { topic: 0.8 } : {}) };
+    const net = buildNetwork({ papers, names: { small: 'a › small', big: 'a › big', root: 'a' } }, {}, { floor: 0 });
+    const e = net.edges.find((x) => pair(x) === 'p0|p1')!;
+    expect(e.strength).toBe('strong');
+    expect(e.reasons[0]).toMatchObject({ conceptId: 'small', anchor: true });
+    for (const x of net.edges) expect(x.reasons.some((r) => r.conceptId === 'big' && r.anchor)).toBe(false);
+  });
+});

@@ -351,6 +351,9 @@
       "undo": "Undo the import",
       "undone": "Import undone",
       "sort": "Sort the new concepts"
-    }
+    },
+    "nameEmpty": "The name cannot be empty: the tag keeps its previous one.",
+    "nameTaken": "A tag called \"{{name}}\" already exists.",
+    "renameAnyway": "Rename anyway"
   }
 }

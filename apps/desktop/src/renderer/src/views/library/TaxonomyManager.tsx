@@ -12,7 +12,7 @@ import { useNav } from '../../lib/nav';
 import { rl } from '../../lib/rl';
 import { useNotify } from '../../lib/notify';
 import { useSingleFlight } from '../../lib/singleFlight';
-import { splitLines } from '../../lib/validate';
+import { findSameName, splitLines } from '../../lib/validate';
 import { safeText } from './safeText';
 import { TagChip, TagPicker } from './TagParts';
 import { canDelete, descendants, parentsAfterDrop, fold, flattenTree, impliesCycle, pathLabel, treeSections, wouldCycle, type TreeRow } from './taxonomyModel';
@@ -31,7 +31,7 @@ const AnnotationImport = lazyView(() => import('./tags/AnnotationImport'), ['tax
 
 export const PRESET_COLORS = ['#d9480f', '#e8590c', '#f08c00', '#2f9e44', '#0c8599', '#1971c2', '#4263eb', '#7048e8', '#ae3ec9', '#d6336c', '#868e96', '#495057'];
 
-function CommitText({ label, value, onCommit, testId, multiline }: { label: string; value: string; onCommit(v: string): void; testId: string; multiline?: boolean }) {
+function CommitText({ label, value, onCommit, testId, multiline, error }: { label: string; value: string; onCommit(v: string): void; testId: string; multiline?: boolean; error?: string | null }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -55,8 +55,15 @@ function CommitText({ label, value, onCommit, testId, multiline }: { label: stri
               commit();
             }
           }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-err` : undefined}
           data-testid={testId}
         />
+      )}
+      {error && (
+        <p id={`${id}-err`} className="field-error" role="alert" data-testid={`${testId}-error`}>
+          {error}
+        </p>
       )}
     </div>
   );
@@ -115,12 +122,33 @@ function NodeEditor({ node, proposals, onGone, onSelect }: { node: TaxonomyNodeV
   const [mergeInto, setMergeInto] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creating, setCreating] = useState(false);
+  // A rename that cannot go through as typed: an empty name (refused), or the name of another tag (asks first).
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [taken, setTaken] = useState<{ label: string; other: TaxonomyNodeView } | null>(null);
+  const [nameField, setNameField] = useState(0);
   const colorId = useId();
   useEffect(() => {
     setMergeInto(null);
     setConfirmDelete(false);
     setCreating(false);
+    setNameError(null);
+    setTaken(null);
   }, [node.id]);
+
+  const rename = (typed: string) => {
+    const label = typed.trim();
+    setTaken(null);
+    setNameError(label ? null : t('tax.nameEmpty'));
+    if (!label) return;
+    const other = findSameName(label, model.nodes.filter((n) => n.id !== node.id), (n) => n.label);
+    if (other) setTaken({ label, other });
+    else void apply([{ op: 'rename', id: node.id, label }]);
+  };
+  const keepName = () => {
+    setTaken(null);
+    setNameError(null);
+    setNameField((n) => n + 1);
+  };
 
   const blocked = useMemo(() => {
     const out = new Set<string>([node.id, ...descendants(model, node.id)]);
@@ -162,7 +190,26 @@ function NodeEditor({ node, proposals, onGone, onSelect }: { node: TaxonomyNodeV
       </p>
 
       <Fold id="name" title={t('tax.sectionName')} open>
-      <CommitText label={t('tax.label')} value={node.label} onCommit={(v) => v.trim() && void apply([{ op: 'rename', id: node.id, label: v.trim() }])} testId="node-label" />
+      <CommitText key={nameField} label={t('tax.label')} value={node.label} onCommit={rename} error={nameError} testId="node-label" />
+      {taken && (
+        <div className="confirm" role="alert" data-testid="rename-taken">
+          <p>{t('tax.nameTaken', { name: safeText(taken.other.label) })}</p>
+          {taken.other.status !== 'deprecated' && <p>{t('tax.mergeConfirm', { from: safeText(node.label), to: safeText(taken.other.label), count: node.counts.direct })}</p>}
+          <div className="actions">
+            <button type="button" onClick={keepName} data-testid="rename-taken-cancel">
+              {t('common.cancel')}
+            </button>
+            <button type="button" onClick={() => void apply([{ op: 'rename', id: node.id, label: taken.label }]).then(() => setTaken(null))} data-testid="rename-taken-anyway">
+              {t('tax.renameAnyway')}
+            </button>
+            {taken.other.status !== 'deprecated' && (
+              <button type="button" className="danger" onClick={() => void apply([{ op: 'merge', from: node.id, into: taken.other.id }]).then((r) => r && onSelect(taken.other.id))} data-testid="rename-taken-merge">
+                {t('tax.mergeDo')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="field">
         <span className="label" id={`${colorId}-l`}>

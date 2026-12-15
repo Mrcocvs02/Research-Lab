@@ -351,6 +351,9 @@
       "undo": "Annulla l'importazione",
       "undone": "Importazione annullata",
       "sort": "Ordina i concetti nuovi"
-    }
+    },
+    "nameEmpty": "Il nome non può essere vuoto: il tag conserva quello di prima.",
+    "nameTaken": "Esiste già un tag chiamato \"{{name}}\".",
+    "renameAnyway": "Rinomina comunque"
   }
 }

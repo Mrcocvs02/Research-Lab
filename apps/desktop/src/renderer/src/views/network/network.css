@@ -47,6 +47,13 @@
   gap: var(--space-1);
   font-size: 13px;
 }
+.whole-threshold input {
+  width: 120px;
+}
+.whole-threshold output {
+  min-width: 8.5em;
+  font-variant-numeric: tabular-nums;
+}
 .net-main {
   flex: 1;
   min-height: 0;

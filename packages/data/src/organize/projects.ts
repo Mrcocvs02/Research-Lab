@@ -32,6 +32,8 @@ export const summaryOf = (p: Project, info: ReadonlyMap<string, DocInfo>) => ({
   createdAt: p.createdAt,
   updatedAt: p.updatedAt,
   counts: countsOf(p, info),
+  ...(p.origin ? { origin: p.origin } : {}),
+  ...(p.parentId ? { parentId: p.parentId } : {}),
 });
 
 export function detailOf(p: Project, info: ReadonlyMap<string, DocInfo>, changeId?: string): ProjectDetail {

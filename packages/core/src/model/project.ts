@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { studyStateSchema } from './document.js';
-import { documentIdSchema, isoDateSchema, itemIdSchema, schemaVersionSchema } from '../common.js';
+import { documentIdSchema, isoDateSchema, itemIdSchema, relativePathSchema, schemaVersionSchema } from '../common.js';
 import { PROJECT_LIMITS } from '../limits.js';
 
 export const projectKindSchema = z.enum(['project', 'collection']);
@@ -39,6 +39,12 @@ export const projectSchema = z.object({
   readingPlan: z.array(readingPlanItemSchema).max(PROJECT_LIMITS.members).default([]),
   /** Status before archiving (`projects:delete`), restored by `projects:restore`. */
   archivedFrom: projectStatusSchema.optional(),
+  /** `folder`: made and kept in step by the app for one folder of the library (D-646); absent = made by the user. */
+  origin: z.enum(['user', 'folder']).optional(),
+  /** The folder of a folder project, relative to the library root (`/` separators). */
+  folder: relativePathSchema.optional(),
+  /** The project this one hangs under (a folder project: the project of its parent folder). */
+  parentId: itemIdSchema.optional(),
   /** The managed .bib file (D-421): folder and name, hash of the last write by the app, and when. */
   bibLink: z.object({ dir: z.string().max(1024), file: z.string().max(200), hash: z.string().max(64), at: isoDateSchema }).optional(),
   createdAt: isoDateSchema,

@@ -24,6 +24,9 @@ export const projectSummarySchema = z.object({
   createdAt: isoDateSchema,
   updatedAt: isoDateSchema,
   counts: studyCountsSchema,
+  /** `folder`: a project of a library folder, kept in step by each scan (D-646). */
+  origin: z.enum(['user', 'folder']).optional(),
+  parentId: itemIdSchema.optional(),
 });
 
 export const projectMemberViewSchema = z.object({

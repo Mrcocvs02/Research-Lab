@@ -444,6 +444,7 @@ export class LibraryRuntime {
     };
     let touchedDocs: string[] = [];
     let report: ScanReport | null = null;
+    let folderProjects: string[] = [];
     try {
       this.scanConfig = await store.readConfig();
       const known = await store.documents.listIds();
@@ -488,6 +489,14 @@ export class LibraryRuntime {
         truncated: false,
       };
       if (signal.aborted || result.cancelled) throw abortError();
+
+      // Folder tags and folder projects follow the paths (D-645, D-646), before the index reads the tags. A failure is not the scan's.
+      this.recordsWritten();
+      try {
+        folderProjects = (await this.organizer.syncFolders()).projects;
+      } catch (e) {
+        log.warn('the folder tags and projects could not be brought in step', { error: AppError.from(e).toJSON() });
+      }
 
       const records = await store.documents.list();
       const indexed = await index.indexedState();
@@ -561,7 +570,7 @@ export class LibraryRuntime {
       await this.saveReport(report, summary, failedDocs, request.paths !== null);
       this.update({ state: 'done', phase: undefined, summary, indexed: indexedCount, finishedAt: this.nowIso(), total: undefined, processed: 0 });
       this.announceDocuments();
-      await this.announceProjects(touchedDocs);
+      await this.announceProjects(touchedDocs, folderProjects);
     } catch (e) {
       this.recordsWritten();
       if (isAbort(e) || signal.aborted) {
@@ -607,10 +616,10 @@ export class LibraryRuntime {
   }
 
   /** The projects that contain documents the scan touched are told to reload (a project view shows their title, state, path). */
-  private async announceProjects(docIds: string[]): Promise<void> {
-    if (docIds.length === 0 || !this.d.onProjectsChanged) return;
+  private async announceProjects(docIds: string[], also: string[] = []): Promise<void> {
+    if ((docIds.length === 0 && also.length === 0) || !this.d.onProjectsChanged) return;
     try {
-      const ids = await this.organizer.projectsContaining(docIds);
+      const ids = [...new Set([...(await this.organizer.projectsContaining(docIds)), ...also])];
       if (ids.length > 0) this.d.onProjectsChanged(ids);
     } catch (e) {
       this.d.log.warn('announcing the projects of a scan failed', { error: e });

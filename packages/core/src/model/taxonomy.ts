@@ -11,7 +11,8 @@ const labelText = z.string().min(1).max(L.label);
 const aliasList = z.array(z.string().max(L.label)).max(L.aliases);
 
 export const taxonomyNodeStatusSchema = z.enum(['active', 'candidate', 'deprecated']);
-export const taxonomyOriginSchema = z.enum(['user', 'ai', 'import']);
+/** `folder`: kept by the app in step with the library's folders (D-645), never typed by the user. */
+export const taxonomyOriginSchema = z.enum(['user', 'ai', 'import', 'folder']);
 /** Kind of a family root (D-493): several values per paper, at most one, or the flat keywords family. */
 export const taxonomyFamilySchema = z.enum(['one', 'many', 'keywords']);
 export type TaxonomyFamily = z.infer<typeof taxonomyFamilySchema>;

@@ -442,6 +442,14 @@ export class Organizer {
     return { rootDirect, total: infos.length, folders };
   }
 
+  /**
+   * Folder tags and folder projects in step with the paths of the documents (D-645, D-646), as one undoable change. The scan calls it;
+   * the code is in `folder-sync.ts`, loaded at the first use.
+   */
+  syncFolders(): Promise<{ changeId: string | null; renamed: Array<{ from: string; to: string }>; projects: string[] } & Touched> {
+    return this.run(async () => (await import('./folder-sync.js')).syncFolders(this.ctx));
+  }
+
   /* ------------------------------ projects ------------------------------ */
 
   listProjects(q: Parameters<ProjectService['list']>[0]) {

@@ -79,7 +79,7 @@ const TAG_SIDE_FIELDS = ['tagOrigin', 'mainTags', 'tagMeta', 'tagging'] as const
 const DOCUMENT_RESTORABLE = new Set<string>(['title', 'authors', 'year', 'type', 'ref', 'doi', 'arxivId', 'userDescription', 'study', 'extracted', 'publication', 'tags']);
 /** AI fields a review decision changes (`ai.review` entries hold the whole field before and after, or null when absent). */
 const AI_RESTORABLE = new Set<string>(['summary', 'description', 'keywords', 'synonyms', 'suggestedTags', 'suggestedNewTags', 'relations']);
-const PROJECT_RESTORABLE = new Set<string>(['kind', 'name', 'description', 'status', 'members', 'notes', 'readingPlan', 'archivedFrom']);
+const PROJECT_RESTORABLE = new Set<string>(['kind', 'name', 'description', 'status', 'members', 'notes', 'readingPlan', 'archivedFrom', 'folder', 'parentId']);
 
 const invalidEntry = (what: string, details: Rec = {}) => new AppError('SCHEMA_INVALID', `A recorded change of ${what} is not valid; it cannot be reverted`, { conflict: 'invalid-entry', ...details });
 
@@ -98,7 +98,7 @@ function restoreFields(current: Rec, entry: ChangeEntry, id: string, allowed: Re
   }
   for (const key of Object.keys(before)) {
     const v = before[key];
-    if (v === null && (key === 'extracted' || key === 'archivedFrom')) delete current[key];
+    if (v === null && (key === 'extracted' || key === 'archivedFrom' || key === 'folder' || key === 'parentId')) delete current[key];
     else current[key] = v;
   }
 }

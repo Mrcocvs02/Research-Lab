@@ -5,10 +5,13 @@
  * 1. weight w(p, c) = relevance x idf(c), idf = ln((N+1)/(df+1)) when df >= 2, else 0 (a concept of one paper links nothing);
  * 2. random walk paper -> concept -> paper (never staying on the same paper) with restart; score(a, b) = sqrt(PPR_a(b) PPR_b(a));
  * 3. chance floor: the quantile 1 - chanceEdges/N of the scores of libraries where concept occurrences are shuffled among papers;
- * 4. anchor gate: an edge needs one shared concept central in both papers (relevance >= anchorRel) held by at most anchorDf of the library;
+ * 4. anchor gate: an edge needs one shared concept central in both papers (relevance >= anchorRel) held by at most anchorDf of the library
+ *    (or listed in `anchorAlways`, D-650);
  * 5. candidates are anchored pairs above the floor or within `relative` of the paper's best anchored neighbour; each paper
  *    endorses its top K, the edges are the union;
- * 6. strength from the worse of the two mutual ranks (strong: top 2, moderate: top K, else weak); at or below the floor at most weak.
+ * 6. strength from the worse of the two mutual ranks (strong: top 2, moderate: top K, else weak); at or below the floor at most weak;
+ * 7. links (D-640, D-644): every pair sharing a concept with idf > 0, whatever the gate or K, with weight = min(1, score / the
+ *    LINK_QUANTILE quantile of their scores; the best score below 10 candidates), kept from MIN_LINK_WEIGHT up (the threshold slider of the whole network filters them).
  *
  * Pure: no Electron, no files. The dense part (I - (1-restart) T)^-1 is solved per connected component of the concept graph.
  */
@@ -40,12 +43,18 @@ export interface PprParams {
 export const PPR_DEFAULTS: PprParams = { K: 5, chanceEdges: 1, anchorRel: 0.6, restart: 0.5, anchorDf: 0.25, relative: 0.5, cap: null, shuffles: 3, seed: 0, maxReasons: 4 };
 export const DISPLAY_WEIGHT = { strong: 0.9, moderate: 0.65, weak: 0.4 } as const;
 export type NetworkStrength = keyof typeof DISPLAY_WEIGHT;
+/** Lowest weight a link is kept at: the bottom of the threshold slider (D-640). */
+export const MIN_LINK_WEIGHT = 0.1;
+/** A link's weight is its score over this quantile of the candidate scores, capped at 1 (D-644): one outlier pair does not squeeze the rest. */
+export const LINK_QUANTILE = 0.9;
 
 export interface NetworkInput {
   /** paper id -> concept id -> relevance in (0, 1]. */
   papers: Record<string, Record<string, number>>;
   /** concept id -> display name. */
   names?: Record<string, string>;
+  /** Concepts that anchor whatever share of the library holds them (idf > 0 still needed): the user's own grouping, e.g. folders (D-650). */
+  anchorAlways?: readonly string[];
 }
 export interface NetworkReason { conceptId: string; name: string; relevance: [number, number]; papersWithIt: number; anchor: boolean }
 export interface NetworkEdge {
@@ -58,7 +67,9 @@ export interface NetworkEdge {
   sharedConcepts: number;
   reasons: NetworkReason[];
 }
-export interface Network { edges: NetworkEdge[]; isolated: string[]; floor: number; params: PprParams }
+/** A candidate pair (D-640): shares a concept with idf > 0; `weight` = score / the largest score of the library, in [0, 1]. */
+export interface NetworkLink { source: string; target: string; score: number; weight: number; sharedConcepts: number; reasons: NetworkReason[] }
+export interface Network { edges: NetworkEdge[]; links: NetworkLink[]; isolated: string[]; floor: number; params: PprParams }
 export interface NetworkOptions {
   /** Forces the chance floor (no shuffles). */
   floor?: number;
@@ -227,7 +238,7 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
   const col = new Map(cids.map((c, k) => [c, k] as const));
   const N = ids.length;
   const nc = cids.length;
-  if (N < 2) return { edges: [], isolated: ids, floor: 0, params: p };
+  if (N < 2) return { edges: [], links: [], isolated: ids, floor: 0, params: p };
   const rowMaps = ids.map((id) => {
     const m = new Map<number, number>();
     for (const [c, r] of Object.entries(input.papers[id]!)) {
@@ -245,7 +256,8 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
 
   // Anchors: central concepts (relevance >= anchorRel, df <= max(2, anchorDf N), idf > 0); anchored pairs share one.
   const dfMax = Math.max(2, p.anchorDf * N);
-  const centralConcept = (c: number): boolean => df[c]! <= dfMax && idf[c]! > 0;
+  const always = new Set((input.anchorAlways ?? []).map((c) => col.get(c)).filter((k) => k !== undefined));
+  const centralConcept = (c: number): boolean => (df[c]! <= dfMax || always.has(c)) && idf[c]! > 0;
   const isCentral = (i: number, c: number): boolean => Rget(i, c) >= p.anchorRel && centralConcept(c);
   const centralHolders: number[][] = Array.from({ length: nc }, () => []);
   for (let i = 0; i < N; i++) for (const [c, r] of rowMaps[i]!) if (r >= p.anchorRel && centralConcept(c)) centralHolders[c]!.push(i);
@@ -301,14 +313,8 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
 
   const stemOf = (name: string): Set<string> => new Set(name.toLowerCase().split(/\s+/).filter(Boolean).map((w) => Array.from(w).slice(0, 6).join('')));
   const sameSet = (a: Set<string>, b: Set<string>): boolean => a.size === b.size && [...a].every((x) => b.has(x));
-  const edges: NetworkEdge[] = [];
-  for (const e of [...keep].sort(byScore)) {
-    const i = Math.floor(e / N);
-    const j = e % N;
-    const g = G[e]!;
-    const m = Math.max(rank(i, j), rank(j, i));
-    let strength: NetworkStrength = m < 2 ? 'strong' : m < p.K ? 'moderate' : 'weak';
-    if (g <= floor) strength = 'weak';
+  /** The shared linking concepts of a pair and the reasons shown for it. */
+  const explain = (i: number, j: number): { shared: number; reasons: NetworkReason[] } => {
     const shared: number[] = [];
     for (const c of R.rows[i]!) if (Rget(i, c) > 0 && Rget(j, c) > 0 && idf[c]! > 0) shared.push(c);
     const both = (c: number): boolean => isCentral(i, c) && isCentral(j, c);
@@ -327,11 +333,40 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
       reasons.push({ conceptId: cid, name, relevance: [Rget(i, r.c), Rget(j, r.c)], papersWithIt: df[r.c]!, anchor: r.anchor });
       if (reasons.length === p.maxReasons) break;
     }
-    edges.push({ source: ids[i]!, target: ids[j]!, score: g, strength, displayWeight: DISPLAY_WEIGHT[strength], belowFloor: g <= floor, sharedConcepts: shared.length, reasons });
+    return { shared: shared.length, reasons };
+  };
+  const edges: NetworkEdge[] = [];
+  for (const e of [...keep].sort(byScore)) {
+    const i = Math.floor(e / N);
+    const j = e % N;
+    const g = G[e]!;
+    const m = Math.max(rank(i, j), rank(j, i));
+    let strength: NetworkStrength = m < 2 ? 'strong' : m < p.K ? 'moderate' : 'weak';
+    if (g <= floor) strength = 'weak';
+    const { shared, reasons } = explain(i, j);
+    edges.push({ source: ids[i]!, target: ids[j]!, score: g, strength, displayWeight: DISPLAY_WEIGHT[strength], belowFloor: g <= floor, sharedConcepts: shared, reasons });
+  }
+  // Links (D-640, D-644): pairs sharing a concept with idf > 0, weighted by a high quantile of their scores.
+  const pairs = new Set<number>();
+  for (let c = 0; c < nc; c++) {
+    if (!(idf[c]! > 0)) continue;
+    const h: number[] = [];
+    for (let i = 0; i < N; i++) if (Rget(i, c) > 0) h.push(i);
+    // ponytail: O(df^2) per concept and every candidate in memory; a sparse holder index if libraries grow past ~5000 papers.
+    for (let x = 0; x < h.length; x++) for (let y = x + 1; y < h.length; y++) pairs.add(h[x]! * N + h[y]!);
+  }
+  const cand = Float64Array.from(pairs, (e) => G[e]!).sort();
+  const top = cand.length >= 10 ? quantileSorted(cand, LINK_QUANTILE) : (cand[cand.length - 1] ?? 0);
+  const links: NetworkLink[] = [];
+  for (const e of [...pairs].filter((e) => top > 0 && G[e]! >= MIN_LINK_WEIGHT * top).sort(byScore)) {
+    const i = Math.floor(e / N);
+    const j = e % N;
+    const { shared, reasons } = explain(i, j);
+    links.push({ source: ids[i]!, target: ids[j]!, score: G[e]!, weight: Math.min(1, G[e]! / top), sharedConcepts: shared, reasons });
   }
   const linked = new Set<string>();
   for (const e of edges) { linked.add(e.source); linked.add(e.target); }
-  return { edges, isolated: ids.filter((x) => !linked.has(x)), floor, params: p };
+  return { edges, links, isolated: ids.filter((x) => !linked.has(x)), floor, params: p };
 }
 
 /** Neighbours of one paper in the network, strongest first. */

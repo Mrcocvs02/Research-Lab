@@ -538,7 +538,11 @@
         "title_other": "{{count}} papers without concepts, not in the network",
         "how": "A paper joins the network through the concepts (tags) it shares. To link these, give them tags in the Library: by hand, or by importing annotations. Click a title to open the paper."
       },
-      "chain": "The papers of the chain, in order"
+      "chain": "The papers of the chain, in order",
+      "threshold": "Link threshold",
+      "thresholdValue_one": "{{value}} · {{count}} link",
+      "thresholdValue_other": "{{value}} · {{count}} links",
+      "thresholdSplit": "beyond {{value}}: the network splits"
     }
   }
 }

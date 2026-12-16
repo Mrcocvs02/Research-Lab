@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { communities, groupNames, isPlaceholderName, nameWithout } from './communities';
+import { communities, groupNames, isPlaceholderName, nameWithout, stableSlots } from './communities';
 
 const clique = (p: string, n: number, w = 1) => {
   const out: Array<{ a: string; b: string; w: number }> = [];
@@ -72,5 +72,20 @@ describe('placeholder names (D-622)', () => {
     expect(groupNames(g, [{ source: 'a', target: 'b', reasons: [r('No value'), r(''), r('Ising model')] }]).get(0)).toEqual(['Ising model']);
     expect(nameWithout('No value · Ising model', 'Not classified')).toBe('Ising model');
     expect(nameWithout('N/A', 'Not classified')).toBe('Not classified');
+  });
+});
+
+describe('stableSlots', () => {
+  it('keeps the slot of the group with the largest overlap and gives new groups free slots', () => {
+    const prev = new Map([['a', 0], ['b', 0], ['c', 0], ['x', 1], ['y', 1], ['p', 2], ['q', 2]]);
+    // Louvain renumbered: x, y now group 0; a, b, c group 1; p, q split off with r into group 2; a new pair m, n; z alone.
+    const next = new Map([['x', 0], ['y', 0], ['a', 1], ['b', 1], ['c', 1], ['p', 2], ['r', 2], ['m', 3], ['n', 3], ['z', 4]]);
+    const s = stableSlots(prev, next, 2);
+    expect([s.get('a'), s.get('x'), s.get('p')]).toEqual([0, 1, 2]);
+    expect(s.get('m')).toBe(3);
+    expect(s.get('z')).toBe(4);
+    // A group split in two: the larger half keeps the slot.
+    const split = stableSlots(new Map([['a', 0], ['b', 0], ['c', 0], ['d', 0], ['e', 0]]), new Map([['a', 0], ['b', 0], ['c', 1], ['d', 1], ['e', 1]]), 2);
+    expect([split.get('c'), split.get('a')]).toEqual([0, 1]);
   });
 });

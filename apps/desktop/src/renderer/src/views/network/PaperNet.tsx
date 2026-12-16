@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PaperNetworkEdge, PaperNetworkResult } from '@rl/core';
+import type { PaperNetworkEdge, PaperNetworkLink, PaperNetworkResult } from '@rl/core';
 import { EmptyState } from '../../components/EmptyState';
 import { Popover } from '../../components/Popover';
 import { ErrorNote } from '../../components/ui';
@@ -15,7 +15,7 @@ import { useApp } from '../../state/app-context';
 import { safeText } from '../library/safeText';
 import { reducedMotion } from './camera';
 import { fromOklch, haloSprite, readableColor, readTheme, type MapTheme } from './colors';
-import { communities, groupNames } from './communities';
+import { communities, groupNames, stableSlots } from './communities';
 import { controlPoint, MAX_CURVED, quadAt } from './edges';
 import { MAX_NET_NODES, Network, REST, type NetEdge, type NetNode, type RawNode } from './forceSim';
 import { boundsOf, fitBeside, toScreenX, toScreenY } from './geometry';
@@ -23,6 +23,7 @@ import { DocCard, HoverCard, useRestingHover } from './HoverCard';
 import { cutTitle, pickLabels, placeTopicLabels, type Box, type LabelCandidate, type TopicLabelItem } from './labelsLod';
 import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
 import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
+import { linksAt, stepOf, thresholdRange } from './threshold';
 import { pack } from './wholeLayout';
 import { NodeSearch } from './NodeSearch';
 import { bfsPath, chainSteps, rng } from './playful';
@@ -40,6 +41,8 @@ interface Props {
 
 /** A group needs this many papers to get a colour and a name; single papers are "Other". */
 const MIN_GROUP = 2;
+/** Display weight of a link outside the curated edges (as a weak edge of the network). */
+const DISPLAY_WEAK = 0.4;
 const WIDTH: Record<PaperNetworkEdge['strength'], number> = { strong: 2.2, moderate: 1.2, weak: 1 };
 const ALPHA: Record<PaperNetworkEdge['strength'], number> = { strong: 0.55, moderate: 0.35, weak: 0.25 };
 /** Resolution of the grouping for each level of detail (D-620). */
@@ -111,6 +114,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const [showWeak, setShowWeak] = useLocalFlag(`rl.whole.weak.${lib}`, false);
   const [showIsolated, setShowIsolated] = useLocalFlag(`rl.whole.isolated.${lib}`, true);
   const [detail, setDetail] = useLocalChoice<Detail>(`rl.whole.detail.${lib}`, DETAILS, 'medium');
+  // The link threshold (D-640): '' until the user moves the slider (then the default below holds).
+  const [savedT, setSavedT] = useLocalChoice<string>(`rl.whole.threshold.${lib}`, null, '');
   const [built, setBuilt] = useState<Built | null>(null);
   const [pinnedGroup, setPinnedGroup] = useState<number | null>(null);
   const [hover, setHover] = useRestingHover<{ key: string }>(80);
@@ -141,6 +146,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   /** A fit asked by the last layout, done once the legend it must avoid is on screen (null: none). */
   const refit = useRef<{ animate: boolean } | null>(null);
   const lastDetail = useRef(detail);
+  /** Paper id -> group slot of the last picture (D-644). */
+  const slots = useRef(new Map<string, number>());
   const theme = useRef<MapTheme | null>(null);
   const shuffle = useRef(rng(7));
   const selKey = selected ? `doc:${selected}` : null;
@@ -179,14 +186,34 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     fitK.current = view.view.current.k;
   };
 
-  // Groups from the strong and moderate edges (the same whatever is shown), then the nodes and edges that are shown.
+  // The threshold (D-640, D-641): the links at or above it are the edges; a curated edge keeps its strength, any other is drawn weak.
+  // "Weak links" still hides the curated edges the network calls weak (D-642).
+  const thr = useMemo(() => {
+    if (!res) return null;
+    const curated = new Map(res.edges.map((e) => [pairKey(e.source, e.target), e]));
+    const asEdge = (l: PaperNetworkLink): PaperNetworkEdge => curated.get(pairKey(l.source, l.target)) ?? { ...l, strength: 'weak', displayWeight: DISPLAY_WEAK, belowFloor: l.score <= res.floor };
+    const visible = (e: PaperNetworkEdge) => showWeak || e.strength !== 'weak' || !curated.has(pairKey(e.source, e.target));
+    const shownAt = (t: number) => linksAt(res.links ?? [], t).map(asEdge).filter(visible);
+    const range = thresholdRange(res.links ?? []);
+    // Starts at the top: the sparsest picture that still holds together (D-649).
+    const fallback = range.max;
+    // Where the network starts to split (marked on the slider when it is below the top).
+    const split = Math.floor(range.spanning * 100 + 1e-9) / 100;
+    const step = stepOf(range);
+    return { range, shownAt, fallback, step, digits: step < 0.01 ? 3 : 2, split: split > range.min && split < range.max ? split : null };
+  }, [res, showWeak]);
+  const threshold = thr ? Math.min(thr.range.max, Math.max(thr.range.min, savedT ? Number(savedT) || thr.fallback : thr.fallback)) : 0;
+  // Without links (an older main process) the curated edges are shown as before.
+  const shown = useMemo(() => (!res || !thr ? [] : res.links ? thr.shownAt(threshold) : res.edges.filter((e) => showWeak || e.strength !== 'weak')), [res, thr, threshold, showWeak]);
+
+  // Groups from the edges shown (D-620), then the nodes and edges that are shown.
   useEffect(() => {
     if (!res) return;
-    const ids = [...new Set([...res.edges.flatMap((e) => [e.source, e.target]), ...res.isolated])];
+    const ids = [...new Set([...res.edges.flatMap((e) => [e.source, e.target]), ...shown.flatMap((e) => [e.source, e.target]), ...res.isolated])];
     // The groups come from the edges alone, weighted by their score; the detail only sets the resolution (D-620).
-    const groupOf = communities(ids, res.edges.map((e) => ({ a: e.source, b: e.target, w: e.score })), RESOLUTION[detail]);
-    const names = groupNames(groupOf, res.edges.filter((e) => e.strength !== 'weak'));
-    const shown = res.edges.filter((e) => showWeak || e.strength !== 'weak');
+    // Each group keeps the colour of the previous group it shares the most papers with (D-644).
+    const groupOf = stableSlots(slots.current, communities(ids, shown.map((e) => ({ a: e.source, b: e.target, w: e.score })), RESOLUTION[detail]), MIN_GROUP);
+    const names = groupNames(groupOf, shown);
     const deg = new Map<string, number>();
     for (const e of shown) for (const id of [e.source, e.target]) deg.set(id, (deg.get(id) ?? 0) + 1);
     const nodes = ids.filter((id) => showIsolated || (deg.get(id) ?? 0) > 0).sort((a, b) => (deg.get(b) ?? 0) - (deg.get(a) ?? 0) || (a < b ? -1 : 1));
@@ -197,6 +224,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     }
     const groups = [...members].filter(([, k]) => k.length >= MIN_GROUP).sort((a, b) => a[0] - b[0]).map(([g, keys]) => ({ g, keys, names: names.get(g) ?? [] }));
     const big = new Set(groups.map((x) => x.g));
+    slots.current = new Map(groups.flatMap((x) => x.keys.map((k) => [k.slice(4), x.g] as const)));
     // Start where the papers were (a reload keeps the picture), else near the final one: each group around a point of a spiral.
     const before = new Map([...net.nodes.values()].map((n) => [n.key, n]));
     const kept = nodes.filter((id) => before.has(`doc:${id}`)).length;
@@ -220,13 +248,13 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     }
     const el = view.canvas.current;
     if (el) theme.current = readTheme(el, isDarkTheme());
-    setBuilt({ groupOf, groups, others: nodes.filter((id) => !big.has(groupOf.get(id)!) && (deg.get(id) ?? 0) > 0).length, edgeOf: new Map(res.edges.map((e) => [pairKey(e.source, e.target), e])), isolated: loners.size, total: nodes.length });
+    setBuilt({ groupOf, groups, others: nodes.filter((id) => !big.has(groupOf.get(id)!) && (deg.get(id) ?? 0) > 0).length, edgeOf: new Map(shown.map((e) => [pairKey(e.source, e.target), e])), isolated: loners.size, total: nodes.length });
     // Another level of detail moves the groups and their names: the view frames the network again (with the legend in place).
     if (!same || lastDetail.current !== detail) refit.current = { animate: same };
     lastDetail.current = detail;
     view.requestDraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [res, titles, showWeak, showIsolated, detail]);
+  }, [res, titles, shown, showIsolated, detail]);
 
   const colorOf = (n: NetNode, th: MapTheme): string => {
     const g = refs.current.built?.groupOf.get(n.id);
@@ -822,6 +850,36 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
             </label>
           </div>
         </ChipPop>
+        {res?.links && thr && (
+          <label className="net-field whole-threshold">
+            <span>{t('network.whole.threshold')}</span>
+            <input
+              type="range"
+              min={thr.range.min}
+              max={thr.range.max}
+              step={thr.step}
+              value={threshold}
+              disabled={thr.range.max <= thr.range.min}
+              onChange={(e) => setSavedT(e.target.value)}
+              aria-valuetext={t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
+              list={thr.split !== null ? 'whole-threshold-split' : undefined}
+              data-testid="whole-threshold"
+            />
+            {thr.split !== null && (
+              <datalist id="whole-threshold-split">
+                <option value={thr.split} />
+              </datalist>
+            )}
+            <output className="hint" data-testid="whole-threshold-value">
+              {t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
+            </output>
+            {thr.split !== null && (
+              <span className="hint" data-testid="whole-threshold-split">
+                {t('network.whole.thresholdSplit', { value: thr.split.toFixed(2) })}
+              </span>
+            )}
+          </label>
+        )}
         <button type="button" className="net-chip" onClick={reflow} data-testid="whole-reflow">
           {t('network.whole.reflow')}
         </button>

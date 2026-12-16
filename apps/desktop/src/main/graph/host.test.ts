@@ -8,7 +8,7 @@ import { createGraphClient, serveGraph } from './rpc.js';
 
 const args = { rootPath: 'r', dataDir: 'd', deviceId: 'x', cacheDir: 'c', modelFile: 'm', seed: 1 } satisfies BuildArgs;
 const summary = { documents: 3, builtAt: '2026-01-01T00:00:00.000Z', seed: 1 };
-const noNetwork = async () => ({ edges: [], isolated: [], floor: 0, params: PPR_DEFAULTS });
+const noNetwork = async () => ({ edges: [], links: [], isolated: [], floor: 0, params: PPR_DEFAULTS });
 
 /** A worker "thread" on a message channel: the real transport, in this thread. */
 function fakeThread(engine: GraphEngine, log: string[]) {

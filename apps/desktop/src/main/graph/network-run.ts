@@ -19,7 +19,7 @@ import { keywordTagIds, loadView, scopeIds, type LibraryView } from './view.js';
 type Scope = { folder?: string | undefined; projectId?: string | undefined; tagId?: string | undefined } | undefined;
 
 /** A new value when the network or its input change meaning: older cache files are then ignored. */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 /** Largest cache file read (about 1 KB per edge; 2000 papers give some 10,000 edges). */
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 /** `auto` uses the network when at least this share of the papers in view have `MIN_TAGS_FOR_NETWORK` tags. */
@@ -41,8 +41,8 @@ const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 /**
  * Input of the network (design 4, "Alimentazione"): per paper its own taxonomy tags (not the keywords family, not deprecated nodes;
  * group tags are not nodes) with their weight, no closure over the ancestors; names are the labels. Papers without such a tag are
- * left out: they would only change the library size the idf and the floor are read from. Folder tags (D-645) are concepts like the
- * others (own folder 1.0, ancestors 0.4), but they do not count for `tagged`: they say nothing about the content.
+ * left out: they would only change the library size the idf and the floor are read from. The paper's own folder tag (D-645, 1.0) is a
+ * concept like the others, but it does not count for `tagged` nor keep a paper in; ancestor folders (0.4) stay out (D-651).
  */
 export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): Promise<PreparedNetwork> {
   const nodes = new Map((view.tax?.nodes ?? []).map((n) => [n.id, n]));
@@ -59,12 +59,16 @@ export async function networkInput(view: Pick<LibraryView, 'records' | 'tax'>): 
     for (const id of rec.tags) {
       const n = nodes.get(id);
       if (!n || n.status === 'deprecated' || keywords.has(id) || tags[id] !== undefined) continue;
-      tags[id] = tagWeightOf(rec, id, n.mergedFrom);
+      const w = tagWeightOf(rec, id, n.mergedFrom);
+      // Only the paper's own folder (relevance 1): an ancestor folder (0.4) would link nearly every pair of the library (D-651).
+      if (n.origin === 'folder' && w < 1) continue;
+      tags[id] = w;
       names[id] = n.label;
       if (n.origin === 'folder') folders.add(id);
       else count++;
     }
-    if (Object.keys(tags).length === 0) continue;
+    // Folder tags alone say nothing about the content: such a paper stays out, as before D-645 (D-651).
+    if (count === 0) continue;
     papers[rec.id] = tags;
     if (count >= MIN_TAGS_FOR_NETWORK) tagged.add(rec.id);
   }
@@ -154,7 +158,9 @@ async function networkOf(s: MainServices, rt: LibraryRuntime, p: PreparedNetwork
         .network({ input: p.input }, { signal: controller.signal, onProgress })
         .then(async (net) => {
           st.mem = { key: p.key, net };
-          await atomicWriteFile(file, JSON.stringify({ version: CACHE_VERSION, key: p.key, net })).catch((e: unknown) => s.log.warn('the paper network could not be cached', { error: e }));
+          const text = JSON.stringify({ version: CACHE_VERSION, key: p.key, net });
+          // A file never read back is not written (D-651).
+          if (text.length <= MAX_CACHE_BYTES) await atomicWriteFile(file, text).catch((e: unknown) => s.log.warn('the paper network could not be cached', { error: e }));
           return net;
         })
         .finally(() => {

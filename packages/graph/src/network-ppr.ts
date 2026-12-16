@@ -9,9 +9,11 @@
  *    (or listed in `anchorAlways`, D-650);
  * 5. candidates are anchored pairs above the floor or within `relative` of the paper's best anchored neighbour; each paper
  *    endorses its top K, the edges are the union;
- * 6. strength from the worse of the two mutual ranks (strong: top 2, moderate: top K, else weak); at or below the floor at most weak;
- * 7. links (D-640, D-644): every pair sharing a concept with idf > 0, whatever the gate or K, with weight = min(1, score / the
- *    LINK_QUANTILE quantile of their scores; the best score below 10 candidates), kept from MIN_LINK_WEIGHT up (the threshold slider of the whole network filters them).
+ * 6. strength from the worse of the two mutual ranks (strong: top 2, moderate: top K, else weak); at or below the floor at most weak,
+ *    and at most weak when the pair shares only `anchorAlways` concepts held by more than anchorDf of the library (D-652);
+ * 7. links (D-640, D-644, D-651): pairs sharing a concept with idf > 0, whatever the gate or K, with weight = min(1, score / the
+ *    LINK_QUANTILE quantile of their scores; the best score below 10 candidates), kept from MIN_LINK_WEIGHT up and only among the best
+ *    LINKS_PER_PAPER of either paper (the threshold slider of the whole network filters them).
  *
  * Pure: no Electron, no files. The dense part (I - (1-restart) T)^-1 is solved per connected component of the concept graph.
  */
@@ -47,6 +49,8 @@ export type NetworkStrength = keyof typeof DISPLAY_WEIGHT;
 export const MIN_LINK_WEIGHT = 0.1;
 /** A link's weight is its score over this quantile of the candidate scores, capped at 1 (D-644): one outlier pair does not squeeze the rest. */
 export const LINK_QUANTILE = 0.9;
+/** Each paper keeps its best this many candidate links (by score); the links are the union over both ends (D-651). */
+export const LINKS_PER_PAPER = 20;
 
 export interface NetworkInput {
   /** paper id -> concept id -> relevance in (0, 1]. */
@@ -335,6 +339,18 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
     }
     return { shared: shared.length, reasons };
   };
+  /**
+   * A pair whose only shared linking concepts are `anchorAlways` ones held by more than anchorDf of the library (D-652): a big folder
+   * anchors, but without a shared content concept the edge is at most weak. A small folder alone may still be strong.
+   */
+  const bigFolderOnly = (i: number, j: number): boolean => {
+    if (always.size === 0) return false;
+    for (const c of R.rows[i]!) {
+      if (!(Rget(j, c) > 0 && idf[c]! > 0)) continue;
+      if (!always.has(c) || (df[c]! <= dfMax && isCentral(i, c) && isCentral(j, c))) return false;
+    }
+    return true;
+  };
   const edges: NetworkEdge[] = [];
   for (const e of [...keep].sort(byScore)) {
     const i = Math.floor(e / N);
@@ -342,20 +358,36 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
     const g = G[e]!;
     const m = Math.max(rank(i, j), rank(j, i));
     let strength: NetworkStrength = m < 2 ? 'strong' : m < p.K ? 'moderate' : 'weak';
-    if (g <= floor) strength = 'weak';
+    if (g <= floor || bigFolderOnly(i, j)) strength = 'weak';
     const { shared, reasons } = explain(i, j);
     edges.push({ source: ids[i]!, target: ids[j]!, score: g, strength, displayWeight: DISPLAY_WEIGHT[strength], belowFloor: g <= floor, sharedConcepts: shared, reasons });
   }
-  // Links (D-640, D-644): pairs sharing a concept with idf > 0, weighted by a high quantile of their scores.
+  // Links (D-640, D-644, D-651): pairs sharing a concept with idf > 0, weighted by a high quantile of their scores. Each paper keeps
+  // its best LINKS_PER_PAPER partners and the links are the union over both ends (plus the curated edges), so they grow about
+  // linearly with the library.
+  const holders: number[][] = Array.from({ length: nc }, () => []);
+  for (let i = 0; i < N; i++) for (const c of R.rows[i]!) if (idf[c]! > 0 && Rget(i, c) > 0) holders[c]!.push(i);
+  const all: number[] = [];
   const pairs = new Set<number>();
-  for (let c = 0; c < nc; c++) {
-    if (!(idf[c]! > 0)) continue;
-    const h: number[] = [];
-    for (let i = 0; i < N; i++) if (Rget(i, c) > 0) h.push(i);
-    // ponytail: O(df^2) per concept and every candidate in memory; a sparse holder index if libraries grow past ~5000 papers.
-    for (let x = 0; x < h.length; x++) for (let y = x + 1; y < h.length; y++) pairs.add(h[x]! * N + h[y]!);
+  const seen = new Int32Array(N).fill(-1);
+  for (let i = 0; i < N; i++) {
+    const ri = i * N;
+    const mine: number[] = [];
+    // ponytail: O(sum of df^2) over the concepts; a sparse holder index if libraries grow past ~5000 papers.
+    for (const c of R.rows[i]!) {
+      for (const j of holders[c]!) {
+        if (j === i || seen[j] === i) continue;
+        seen[j] = i;
+        mine.push(j);
+        if (j > i) all.push(G[ri + j]!);
+      }
+    }
+    mine.sort((a, b) => G[ri + b]! - G[ri + a]! || a - b);
+    for (let k = 0; k < Math.min(LINKS_PER_PAPER, mine.length); k++) pairs.add(key(i, mine[k]!));
   }
-  const cand = Float64Array.from(pairs, (e) => G[e]!).sort();
+  // The curated edges are links whatever their rank, so the slider never drops one for the cap.
+  for (const e of keep) pairs.add(e);
+  const cand = Float64Array.from(all).sort();
   const top = cand.length >= 10 ? quantileSorted(cand, LINK_QUANTILE) : (cand[cand.length - 1] ?? 0);
   const links: NetworkLink[] = [];
   for (const e of [...pairs].filter((e) => top > 0 && G[e]! >= MIN_LINK_WEIGHT * top).sort(byScore)) {

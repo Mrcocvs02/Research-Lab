@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MIN_LINK_WEIGHT, buildNetwork, relatedPapers, type PprParams } from './network-ppr.js';
+import { LINKS_PER_PAPER, MIN_LINK_WEIGHT, buildNetwork, relatedPapers, type PprParams } from './network-ppr.js';
 
 interface FixtureEdge { source: string; target: string; score: number; strength: string; below_floor: boolean; reasons: string[] }
 interface Fixture {
@@ -57,7 +57,7 @@ describe('paper network v3: parity with the reference', () => {
     expect(net.edges.some((e) => e.source === 'a' && e.target === 'b')).toBe(true);
   });
 
-  it('weighs every pair sharing a linking concept, whatever the anchor gate or K (D-640)', () => {
+  it('weighs the pairs sharing a linking concept, whatever the anchor gate or K (D-640)', () => {
     const net = buildNetwork({ papers: fx.papers, names: fx.names }, params);
     expect(net.links.length).toBeGreaterThan(net.edges.length);
     expect(net.links[0]!.weight).toBe(1);
@@ -101,5 +101,35 @@ describe('folder tags as concepts (D-645)', () => {
     const net = buildNetwork({ papers, anchorAlways: ['big', 'small'] }, {}, { floor: 0 });
     expect(net.edges.some((x) => x.reasons.some((r) => r.conceptId === 'big' && r.anchor))).toBe(true);
     for (const x of net.edges) expect(pair(x) === 'p0|p1' || (x.source !== 'p0' && x.source !== 'p1' && x.target !== 'p0' && x.target !== 'p1')).toBe(true);
+  });
+
+  it('a pair sharing only a folder above anchorDf is at most weak; a small folder alone may be strong (D-652)', () => {
+    const papers: Record<string, Record<string, number>> = {};
+    // `big` holds p2..p11 (10 of 12 > anchorDf); p2..p4 also share `topic`.
+    const topic = (i: number): boolean => i >= 2 && i < 5;
+    for (let i = 0; i < 12; i++) papers[`p${i}`] = { ...(i < 2 ? { small: 1 } : { big: 1 }), ...(topic(i) ? { topic: 0.8 } : { [`own${i}`]: 1 }) };
+    const net = buildNetwork({ papers, anchorAlways: ['big', 'small'] }, {}, { floor: 0 });
+    expect(net.edges.find((x) => pair(x) === 'p0|p1')!.strength).toBe('strong');
+    const bigOnly = net.edges.filter((x) => x.source !== 'p0' && !(topic(Number(x.source.slice(1))) && topic(Number(x.target.slice(1)))));
+    expect(bigOnly.length).toBeGreaterThan(0);
+    for (const x of bigOnly) expect(x.strength, pair(x)).toBe('weak');
+    expect(net.edges.some((x) => x.reasons.some((r) => r.conceptId === 'topic') && x.strength !== 'weak')).toBe(true);
+  });
+});
+
+describe('links per paper (D-651)', () => {
+  it('keeps only the best links of each paper (union over both ends) and every curated edge', () => {
+    const papers: Record<string, Record<string, number>> = {};
+    // 60 papers in 3 groups of 20 sharing a concept, all 60 sharing a broad one: every pair is a candidate.
+    for (let i = 0; i < 60; i++) papers[`p${String(i).padStart(2, '0')}`] = { broad: 0.4, [`g${i % 3}`]: 1, [`s${i % 7}`]: 0.6 };
+    papers.zz = { other: 1 };
+    papers.zy = { other: 1 };
+    const net = buildNetwork({ papers }, {}, { floor: 0 });
+    const N = 62;
+    expect(net.links.length).toBeLessThan(1770);
+    // Each link is among the LINKS_PER_PAPER best of one end: the union has at most N x LINKS_PER_PAPER links.
+    expect(net.links.length).toBeLessThanOrEqual(N * LINKS_PER_PAPER);
+    const links = new Set(net.links.map(pair));
+    for (const e of net.edges.filter((x) => x.score >= MIN_LINK_WEIGHT * (net.links[0]!.score / net.links[0]!.weight))) expect(links.has(pair(e))).toBe(true);
   });
 });

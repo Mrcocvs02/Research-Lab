@@ -23,7 +23,7 @@ import { DocCard, HoverCard, useRestingHover } from './HoverCard';
 import { cutTitle, pickLabels, placeTopicLabels, type Box, type LabelCandidate, type TopicLabelItem } from './labelsLod';
 import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
 import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
-import { linksAt, stepOf, thresholdFor, thresholdRange } from './threshold';
+import { linksAt, stepOf, thresholdRange } from './threshold';
 import { pack } from './wholeLayout';
 import { NodeSearch } from './NodeSearch';
 import { bfsPath, chainSteps, rng } from './playful';
@@ -185,7 +185,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   };
 
   // The threshold (D-640, D-641): the links at or above it are the edges; a curated edge keeps its strength, any other is drawn weak.
-  // "Weak links" still hides the curated edges the network calls weak. The default shows as many edges as the curated set did.
+  // "Weak links" still hides the curated edges the network calls weak (D-642).
   const thr = useMemo(() => {
     if (!res) return null;
     const curated = new Map(res.edges.map((e) => [pairKey(e.source, e.target), e]));
@@ -193,9 +193,12 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     const visible = (e: PaperNetworkEdge) => showWeak || e.strength !== 'weak' || !curated.has(pairKey(e.source, e.target));
     const shownAt = (t: number) => linksAt(res.links ?? [], t).map(asEdge).filter(visible);
     const range = thresholdRange(res.links ?? []);
-    const fallback = thresholdFor(range, (t) => shownAt(t).length, res.edges.filter(visible).length);
+    // Starts at the top: the sparsest picture that still holds together (D-645).
+    const fallback = range.max;
+    // Where the network starts to split (marked on the slider when it is below the top).
+    const split = Math.floor(range.spanning * 100 + 1e-9) / 100;
     const step = stepOf(range);
-    return { range, shownAt, fallback, step, digits: step < 0.01 ? 3 : 2 };
+    return { range, shownAt, fallback, step, digits: step < 0.01 ? 3 : 2, split: split > range.min && split < range.max ? split : null };
   }, [res, showWeak]);
   const threshold = thr ? Math.min(thr.range.max, Math.max(thr.range.min, savedT ? Number(savedT) || thr.fallback : thr.fallback)) : 0;
   // Without links (an older main process) the curated edges are shown as before.
@@ -857,11 +860,22 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
               disabled={thr.range.max <= thr.range.min}
               onChange={(e) => setSavedT(e.target.value)}
               aria-valuetext={t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
+              list={thr.split !== null ? 'whole-threshold-split' : undefined}
               data-testid="whole-threshold"
             />
+            {thr.split !== null && (
+              <datalist id="whole-threshold-split">
+                <option value={thr.split} />
+              </datalist>
+            )}
             <output className="hint" data-testid="whole-threshold-value">
               {t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
             </output>
+            {thr.split !== null && (
+              <span className="hint" data-testid="whole-threshold-split">
+                {t('network.whole.thresholdSplit', { value: thr.split.toFixed(2) })}
+              </span>
+            )}
           </label>
         )}
         <button type="button" className="net-chip" onClick={reflow} data-testid="whole-reflow">

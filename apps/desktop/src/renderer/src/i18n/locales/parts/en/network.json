@@ -540,7 +540,8 @@
       "chain": "The papers of the chain, in order",
       "threshold": "Link threshold",
       "thresholdValue_one": "{{value}} · {{count}} link",
-      "thresholdValue_other": "{{value}} · {{count}} links"
+      "thresholdValue_other": "{{value}} · {{count}} links",
+      "thresholdSplit": "beyond {{value}}: the network splits"
     }
   }
 }

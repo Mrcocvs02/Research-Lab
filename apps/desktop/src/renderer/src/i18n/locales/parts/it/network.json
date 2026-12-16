@@ -540,7 +540,8 @@
       "chain": "I paper della catena, in ordine",
       "threshold": "Soglia dei legami",
       "thresholdValue_one": "{{value}} · {{count}} legame",
-      "thresholdValue_other": "{{value}} · {{count}} legami"
+      "thresholdValue_other": "{{value}} · {{count}} legami",
+      "thresholdSplit": "oltre {{value}}: la rete si divide"
     }
   }
 }

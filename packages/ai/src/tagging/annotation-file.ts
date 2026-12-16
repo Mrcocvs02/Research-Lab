@@ -13,6 +13,8 @@ export interface AnnotationFile {
   arxivId: string | null;
   /** Lower case, without `https://doi.org/`. */
   doi: string | null;
+  /** A document of this library by its id (`doc:<id>`), for a document with neither arXiv id nor DOI. */
+  docId: string | null;
   source: string | null;
   tags: InTag[];
 }
@@ -53,11 +55,12 @@ export function parseAnnotationFile(value: unknown): { ok: true; file: Annotatio
     return { ok: false, reason: i ? `${i.path.join('.') || 'file'}: ${i.message}`.slice(0, 200) : 'invalid' };
   }
   const v = r.data as { paper_id: string; arxiv_id?: string | null; source?: string | null; tags: Array<Record<string, unknown> & InTag> };
-  const m = /^(arxiv|doi):(.+)$/i.exec(v.paper_id);
-  if (!m) return { ok: false, reason: 'paper_id: expected arxiv:<id> or doi:<doi>' };
+  const m = /^(arxiv|doi|doc):(.+)$/i.exec(v.paper_id);
+  if (!m) return { ok: false, reason: 'paper_id: expected arxiv:<id>, doi:<doi> or doc:<id>' };
   const kind = m[1]!.toLowerCase();
   const arxivId = bareArxivId(v.arxiv_id) ?? (kind === 'arxiv' ? bareArxivId(m[2]) : null);
   const doi = kind === 'doi' ? bareDoi(m[2]) : null;
+  const docId = kind === 'doc' ? m[2]!.trim() : null;
   const tags: InTag[] = v.tags.map((t) => ({
     label: t.label,
     relevance: t.relevance,
@@ -68,7 +71,7 @@ export function parseAnnotationFile(value: unknown): { ok: true; file: Annotatio
     broader: t.broader ?? '',
     evidence: t.evidence ?? [],
   }));
-  return { ok: true, file: { paperId: v.paper_id, arxivId, doi, source: v.source ?? null, tags } };
+  return { ok: true, file: { paperId: v.paper_id, arxivId, doi, docId, source: v.source ?? null, tags } };
 }
 
 /** File names an import reads from a folder: `*.json`, never `taxonomy*.json`. */

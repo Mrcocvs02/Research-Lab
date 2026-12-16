@@ -19,7 +19,7 @@ let dir: string;
 let store: FileLibraryStore;
 let org: ReturnType<typeof createOrganizer>;
 
-function harness() {
+function harness(allowed = dir) {
   const log = createMemoryLogger();
   const rt = { libraryId: 'lib-1', store, organizer: org, search: async () => ({ total: 0, hits: [] }), reindexDocuments: async () => {} };
   const services = {
@@ -27,7 +27,7 @@ function harness() {
     emit: () => {},
     runtime: { sync: async () => {}, hold: () => () => {}, status: () => ({}), require: async () => rt },
     settings: { get: async () => ({ deviceId: 'device-12345678' }) },
-    approved: { resolve: (p: string) => (p.startsWith(dir) ? p : null) },
+    approved: { resolve: (p: string) => (p.startsWith(allowed) ? p : null) },
     localDataDir: os.tmpdir(),
   } as unknown as MainServices;
   const dispatch = createDispatcher(channels, buildHandlers(services), log);
@@ -79,6 +79,20 @@ afterEach(async () => {
 });
 
 describe('annotation import', () => {
+  it('matches a document named by its library id (doc:<id>, D-637), and an unknown id matches nothing', async () => {
+    const only = await mkdtemp(path.join(os.tmpdir(), 'rl-imp-doc-'));
+    try {
+      await writeFile(path.join(only, 'a.json'), JSON.stringify({ paper_id: `doc:${hex(3)}`, tags: [tag('Lecture notes', 1)] }));
+      await writeFile(path.join(only, 'b.json'), JSON.stringify({ paper_id: 'doc:ffffffffffffffff', tags: [tag('Lost', 1)] }));
+      const call = harness(only);
+      const p = ok(await call('tagging:importPreview', { paths: [only] }));
+      expect(p).toMatchObject({ files: 2, matched: 1 });
+      expect(p.unmatched).toEqual([{ file: 'b.json', paperId: 'doc:ffffffffffffffff', reason: 'none' }]);
+    } finally {
+      await rm(only, { recursive: true, force: true });
+    }
+  });
+
   it('previews without writing: papers matched by arXiv id and DOI, never guessed, files skipped or refused', async () => {
     const call = harness();
     const before = await taxonomyText();

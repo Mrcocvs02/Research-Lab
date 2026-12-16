@@ -60,7 +60,7 @@ export function parseAnnotationFile(value: unknown): { ok: true; file: Annotatio
   const kind = m[1]!.toLowerCase();
   const arxivId = bareArxivId(v.arxiv_id) ?? (kind === 'arxiv' ? bareArxivId(m[2]) : null);
   const doi = kind === 'doi' ? bareDoi(m[2]) : null;
-  const docId = kind === 'doc' ? m[2]!.trim() : null;
+  const docId = kind === 'doc' ? m[2]!.trim().toLowerCase() : null;
   const tags: InTag[] = v.tags.map((t) => ({
     label: t.label,
     relevance: t.relevance,

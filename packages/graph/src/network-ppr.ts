@@ -11,8 +11,8 @@
  *    endorses its top K, the edges are the union;
  * 6. strength from the worse of the two mutual ranks (strong: top 2, moderate: top K, else weak); at or below the floor at most weak,
  *    and at most weak when the pair shares only `anchorAlways` concepts held by more than anchorDf of the library (D-652);
- * 7. links (D-640, D-644, D-651): pairs sharing a concept with idf > 0, whatever the gate or K, with weight = min(1, score / the
- *    LINK_QUANTILE quantile of their scores; the best score below 10 candidates), kept from MIN_LINK_WEIGHT up and only among the best
+ * 7. links (D-640, D-644, D-651, D-655): pairs sharing a concept with idf > 0, whatever the gate or K, with weight = score / the
+ *    LINK_QUANTILE quantile of their scores (the best score below 10 candidates; above 1 for the best pairs), kept from MIN_LINK_WEIGHT up and only among the best
  *    LINKS_PER_PAPER of either paper (the threshold slider of the whole network filters them).
  *
  * Pure: no Electron, no files. The dense part (I - (1-restart) T)^-1 is solved per connected component of the concept graph.
@@ -47,7 +47,8 @@ export const DISPLAY_WEIGHT = { strong: 0.9, moderate: 0.65, weak: 0.4 } as cons
 export type NetworkStrength = keyof typeof DISPLAY_WEIGHT;
 /** Lowest weight a link is kept at: the bottom of the threshold slider (D-640). */
 export const MIN_LINK_WEIGHT = 0.1;
-/** A link's weight is its score over this quantile of the candidate scores, capped at 1 (D-644): one outlier pair does not squeeze the rest. */
+/** A link's weight is its score over this quantile of the candidate scores (D-644): one outlier pair does not squeeze the rest. Not capped
+ * at 1 (D-655): the best pairs stay apart, so the slider can still thin them. */
 export const LINK_QUANTILE = 0.9;
 /** Each paper keeps its best this many candidate links (by score); the links are the union over both ends (D-651). */
 export const LINKS_PER_PAPER = 20;
@@ -71,7 +72,7 @@ export interface NetworkEdge {
   sharedConcepts: number;
   reasons: NetworkReason[];
 }
-/** A candidate pair (D-640): shares a concept with idf > 0; `weight` = score / the largest score of the library, in [0, 1]. */
+/** A candidate pair (D-640): shares a concept with idf > 0; `weight` = score / LINK_QUANTILE quantile of the candidate scores (D-644, D-655). */
 export interface NetworkLink { source: string; target: string; score: number; weight: number; sharedConcepts: number; reasons: NetworkReason[] }
 export interface Network { edges: NetworkEdge[]; links: NetworkLink[]; isolated: string[]; floor: number; params: PprParams }
 export interface NetworkOptions {
@@ -394,7 +395,7 @@ export function buildNetwork(input: NetworkInput, params: Partial<PprParams> = {
     const i = Math.floor(e / N);
     const j = e % N;
     const { shared, reasons } = explain(i, j);
-    links.push({ source: ids[i]!, target: ids[j]!, score: G[e]!, weight: Math.min(1, G[e]! / top), sharedConcepts: shared, reasons });
+    links.push({ source: ids[i]!, target: ids[j]!, score: G[e]!, weight: G[e]! / top, sharedConcepts: shared, reasons });
   }
   const linked = new Set<string>();
   for (const e of edges) { linked.add(e.source); linked.add(e.target); }

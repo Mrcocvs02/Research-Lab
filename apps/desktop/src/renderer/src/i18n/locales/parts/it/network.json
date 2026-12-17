@@ -494,7 +494,7 @@
       "search": "Vai a un documento",
       "searchPlaceholder": "Cerca un documento nella rete…",
       "show": "Mostra",
-      "weak": "Collegamenti deboli",
+      "weak": "Collegamenti deboli e candidati",
       "isolated": "Documenti senza collegamenti",
       "reflow": "Ridisponi",
       "count": "{{papers}} documenti · {{edges}} collegamenti · {{groups}} gruppi",
@@ -542,7 +542,8 @@
       "threshold": "Soglia dei legami",
       "thresholdValue_one": "{{value}} · {{count}} legame",
       "thresholdValue_other": "{{value}} · {{count}} legami",
-      "thresholdSplit": "oltre {{value}}: la rete si divide"
+      "thresholdSplit": "oltre {{value}}: la rete si divide",
+      "candidate": "Candidato (non tenuto dalla rete)"
     }
   }
 }

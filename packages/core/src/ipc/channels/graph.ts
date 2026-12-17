@@ -52,7 +52,7 @@ export interface PaperNetworkEdge {
   /** `folder`: the concept is a folder tag (D-645), shown as "same folder". */
   reasons: Array<{ conceptId: string; name: string; relevance: [number, number]; papersWithIt: number; anchor: boolean; folder?: boolean }>;
 }
-/** A candidate pair of the whole network (D-640): `weight` = score / the largest score of the library; the threshold slider filters them. */
+/** A candidate pair of the whole network (D-640): `weight` = score / the 90th percentile of the candidate scores, above 1 for the best (D-655); the threshold slider filters them. */
 export type PaperNetworkLink = Pick<PaperNetworkEdge, 'source' | 'target' | 'score' | 'sharedConcepts' | 'reasons'> & { weight: number };
 export interface PaperNetworkResult {
   /** What the evidence of the scope uses (setting `graph.paperNetwork`; `auto`: tags when 70 % of the papers have 3 tags or more). */

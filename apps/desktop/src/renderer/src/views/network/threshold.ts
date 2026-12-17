@@ -1,8 +1,8 @@
 /**
- * The link threshold of the whole network (D-640, D-641, D-644, D-649): the candidate pairs carry a weight in [0, 1]; the slider
- * keeps those with weight >= t, from MIN up to a top where the network still holds together: the largest t at which the biggest
- * component keeps a share of the papers linked at MIN. The share is the largest of COVERAGES whose top still shows at most
- * maxEdges(linked) links (the user cares about wrong links more than about missing ones); else the last share.
+ * The link threshold of the whole network (D-640, D-641, D-644, D-649, D-653): the candidate pairs carry a weight (1 = the 90th percentile); the slider
+ * keeps those with weight >= t, from MIN up to a top. The top is the largest t at which the biggest component keeps a share of the
+ * papers linked at MIN, for the largest share of COVERAGES whose top shows at most maxEdges(linked) links (the user cares about wrong
+ * links more than about missing ones). When no share fits, the cap decides: the lowest t showing at most maxEdges(linked) links.
  */
 export interface WeightedLink {
   source: string;
@@ -35,8 +35,8 @@ export interface ThresholdRange {
   spanning: number;
   /** Per share of COVERAGES: the largest t keeping it (0: never) and the links shown there. */
   coverage: Array<{ share: number; t: number; links: number }>;
-  /** The share the top was taken from. */
-  share: number;
+  /** The share the top was taken from; null when the cap on the links decided it. */
+  share: number | null;
   /** Papers linked at MIN. */
   linked: number;
 }
@@ -68,7 +68,27 @@ export function thresholdRange(links: readonly WeightedLink[], min = MIN): Thres
     });
   }
   const coverage = COVERAGES.map((share, k) => ({ share, t: down(reached[k]!), links: reached[k]! > 0 ? linksAt(kept, down(reached[k]!)).length : 0 }));
-  const pick = coverage.find((c) => c.t > 0 && c.links <= maxEdges(at.size)) ?? coverage[coverage.length - 1]!;
-  const top = pick.t > 0 ? pick.t : down(spanning);
-  return { min, max: Math.max(min, top), spanning, coverage, share: pick.share, linked: at.size };
+  const cap = maxEdges(at.size);
+  const pick = coverage.find((c) => c.t > 0 && c.links <= cap);
+  // The cap as a constraint (D-653): just above the weight of the first link beyond it, never above the best link.
+  const beyond = kept[Math.floor(cap)];
+  const capped = beyond ? Math.min((Math.floor(beyond.weight / GRAIN + 1e-9) + 1) * GRAIN, down(kept[0]!.weight)) : min;
+  const top = pick ? pick.t : capped;
+  return { min, max: Math.max(min, snap(top)), spanning, coverage, share: pick?.share ?? null, linked: at.size };
 }
+
+const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/**
+ * The links that can be drawn (D-654): all with "Weak links" on; else only the curated edges the network calls moderate or strong
+ * (a candidate pair the network did not keep is hidden, like a weak edge).
+ */
+export function drawableLinks<T extends WeightedLink>(links: readonly T[], curated: ReadonlyMap<string, { strength: string }>, showWeak: boolean): T[] {
+  return links.filter((l) => showWeak || (curated.get(pairKey(l.source, l.target))?.strength ?? 'weak') !== 'weak');
+}
+
+/** The threshold kept as a share of the range (D-655): 1 is the top, whatever the library makes of the range. */
+export const thresholdAt = (r: Pick<ThresholdRange, 'min' | 'max'>, share: number): number => r.min + Math.min(1, Math.max(0, share)) * (r.max - r.min);
+
+/** The share of a slider value; the top is rarely on the step grid, so the last step reaches it. */
+export const shareOf = (r: Pick<ThresholdRange, 'min' | 'max'>, value: number, step: number): number => (r.max - value < step / 2 ? 1 : (value - r.min) / (r.max - r.min));

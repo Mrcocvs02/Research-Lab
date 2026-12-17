@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaperNetworkEdge, PaperNetworkLink, PaperNetworkResult } from '@rl/core';
 import { EmptyState } from '../../components/EmptyState';
@@ -23,7 +23,7 @@ import { DocCard, HoverCard, useRestingHover } from './HoverCard';
 import { cutTitle, pickLabels, placeTopicLabels, type Box, type LabelCandidate, type TopicLabelItem } from './labelsLod';
 import { ChipPop, MapIllustration, Pill, RowPortal } from './NetChrome';
 import { firstNode, mapAction, nearestInDirection } from './mapKeyboard';
-import { linksAt, stepOf, thresholdRange } from './threshold';
+import { drawableLinks, linksAt, shareOf, stepOf, thresholdAt, thresholdRange } from './threshold';
 import { pack } from './wholeLayout';
 import { NodeSearch } from './NodeSearch';
 import { bfsPath, chainSteps, rng } from './playful';
@@ -41,8 +41,10 @@ interface Props {
 
 /** A group needs this many papers to get a colour and a name; single papers are "Other". */
 const MIN_GROUP = 2;
-/** Display weight of a link outside the curated edges (as a weak edge of the network). */
+/** Display weight of a link outside the curated edges (drawn as a weak edge of the network). */
 const DISPLAY_WEAK = 0.4;
+/** An edge as drawn: a curated edge, or a candidate pair the network did not keep (D-654), never called "weak". */
+type ShownEdge = PaperNetworkEdge & { candidate?: true };
 const WIDTH: Record<PaperNetworkEdge['strength'], number> = { strong: 2.2, moderate: 1.2, weak: 1 };
 const ALPHA: Record<PaperNetworkEdge['strength'], number> = { strong: 0.55, moderate: 0.35, weak: 0.25 };
 /** Resolution of the grouping for each level of detail (D-620). */
@@ -81,7 +83,7 @@ interface Built {
   groups: Group[];
   /** Papers in groups too small to be named. */
   others: number;
-  edgeOf: Map<string, PaperNetworkEdge>;
+  edgeOf: Map<string, ShownEdge>;
   isolated: number;
   total: number;
 }
@@ -114,8 +116,10 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
   const [showWeak, setShowWeak] = useLocalFlag(`rl.whole.weak.${lib}`, false);
   const [showIsolated, setShowIsolated] = useLocalFlag(`rl.whole.isolated.${lib}`, true);
   const [detail, setDetail] = useLocalChoice<Detail>(`rl.whole.detail.${lib}`, DETAILS, 'medium');
-  // The link threshold (D-640): '' until the user moves the slider (then the default below holds).
-  const [savedT, setSavedT] = useLocalChoice<string>(`rl.whole.threshold.${lib}`, null, '');
+  // The link threshold as a share of the slider range (D-655): '' until the user moves the slider (then the top holds). A share keeps
+  // its meaning when the library, and so the range, changes; the raw values once kept under `rl.whole.threshold` are ignored.
+  const [savedShare, setSavedShare] = useLocalChoice<string>(`rl.whole.thresholdShare.${lib}`, null, '');
+  const thresholdLabel = useId();
   const [built, setBuilt] = useState<Built | null>(null);
   const [pinnedGroup, setPinnedGroup] = useState<number | null>(null);
   const [hover, setHover] = useRestingHover<{ key: string }>(80);
@@ -186,25 +190,25 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
     fitK.current = view.view.current.k;
   };
 
-  // The threshold (D-640, D-641): the links at or above it are the edges; a curated edge keeps its strength, any other is drawn weak.
-  // "Weak links" still hides the curated edges the network calls weak (D-642).
+  // The threshold (D-640, D-641): the links at or above it are the edges; a curated edge keeps its strength, any other is a candidate,
+  // drawn as weak. "Weak links" off hides the curated edges the network calls weak and every candidate (D-654); the range and its cap
+  // are taken over the links that can be drawn (D-653).
   const thr = useMemo(() => {
     if (!res) return null;
     const curated = new Map(res.edges.map((e) => [pairKey(e.source, e.target), e]));
-    const asEdge = (l: PaperNetworkLink): PaperNetworkEdge => curated.get(pairKey(l.source, l.target)) ?? { ...l, strength: 'weak', displayWeight: DISPLAY_WEAK, belowFloor: l.score <= res.floor };
-    const visible = (e: PaperNetworkEdge) => showWeak || e.strength !== 'weak' || !curated.has(pairKey(e.source, e.target));
-    const shownAt = (t: number) => linksAt(res.links ?? [], t).map(asEdge).filter(visible);
-    const range = thresholdRange(res.links ?? []);
-    // Starts at the top: the sparsest picture that still holds together (D-649).
-    const fallback = range.max;
+    const asEdge = (l: PaperNetworkLink): ShownEdge => curated.get(pairKey(l.source, l.target)) ?? { ...l, strength: 'weak', displayWeight: DISPLAY_WEAK, belowFloor: l.score <= res.floor, candidate: true };
+    const drawable = drawableLinks(res.links ?? [], curated, showWeak);
+    const shownAt = (t: number) => linksAt(drawable, t).map(asEdge);
+    const range = thresholdRange(drawable);
     // Where the network starts to split (marked on the slider when it is below the top).
     const split = Math.floor(range.spanning * 100 + 1e-9) / 100;
     const step = stepOf(range);
-    return { range, shownAt, fallback, step, digits: step < 0.01 ? 3 : 2, split: split > range.min && split < range.max ? split : null };
+    return { range, shownAt, step, digits: step < 0.01 ? 3 : 2, split: split > range.min && split < range.max ? split : null };
   }, [res, showWeak]);
-  const threshold = thr ? Math.min(thr.range.max, Math.max(thr.range.min, savedT ? Number(savedT) || thr.fallback : thr.fallback)) : 0;
+  // Starts at the top (D-649): the sparsest picture that still holds together.
+  const threshold = thr ? thresholdAt(thr.range, savedShare === '' || !Number.isFinite(Number(savedShare)) ? 1 : Number(savedShare)) : 0;
   // Without links (an older main process) the curated edges are shown as before.
-  const shown = useMemo(() => (!res || !thr ? [] : res.links ? thr.shownAt(threshold) : res.edges.filter((e) => showWeak || e.strength !== 'weak')), [res, thr, threshold, showWeak]);
+  const shown = useMemo((): ShownEdge[] => (!res || !thr ? [] : res.links ? thr.shownAt(threshold) : res.edges.filter((e) => showWeak || e.strength !== 'weak')), [res, thr, threshold, showWeak]);
 
   // Groups from the edges shown (D-620), then the nodes and edges that are shown.
   useEffect(() => {
@@ -746,7 +750,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
         <DocCard docId={hovered.id} />
         {focus && link && (
           <span className="hc-line whole-link" data-testid="whole-link">
-            {t('network.whole.linkedTo', { title: safeText(cutTitle(focus.label, 48)), strength: t(`network.blocks.legendShort.${link.strength}`) })}
+            {t('network.whole.linkedTo', { title: safeText(cutTitle(focus.label, 48)), strength: link.candidate ? t('network.whole.candidate') : t(`network.blocks.legendShort.${link.strength}`) })}
             {link.reasons.length > 0 ? ` — ${safeText(link.reasons.slice(0, 3).map(reasonName).join(', '))}` : ''}
           </span>
         )}
@@ -780,7 +784,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
       <HoverCard x={edgeHover.x} y={edgeHover.y} width={w} height={h} testId="whole-edge-card">
         <strong className="hc-title">{safeText(cutTitle(a.label, 70))}</strong>
         <span className="hc-line">↔ {safeText(cutTitle(c.label, 70))}</span>
-        <span className="hc-line hint">{t(`network.blocks.legendShort.${link.strength}`)}</span>
+        <span className="hc-line hint">{link.candidate ? t('network.whole.candidate') : t(`network.blocks.legendShort.${link.strength}`)}</span>
         {link.reasons.length > 0 && <span className="hc-line">{t('network.whole.shared', { list: safeText(link.reasons.slice(0, 6).map((x) => (x.anchor ? `${reasonName(x)} ★` : reasonName(x))).join(', ')) })}</span>}
       </HoverCard>
     );
@@ -851,8 +855,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
           </div>
         </ChipPop>
         {res?.links && thr && (
-          <label className="net-field whole-threshold">
-            <span>{t('network.whole.threshold')}</span>
+          <div className="net-field whole-threshold">
+            <span id={thresholdLabel}>{t('network.whole.threshold')}</span>
             <input
               type="range"
               min={thr.range.min}
@@ -860,7 +864,8 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
               step={thr.step}
               value={threshold}
               disabled={thr.range.max <= thr.range.min}
-              onChange={(e) => setSavedT(e.target.value)}
+              onChange={(e) => setSavedShare(String(shareOf(thr.range, Number(e.target.value), thr.step)))}
+              aria-labelledby={thresholdLabel}
               aria-valuetext={t('network.whole.thresholdValue', { value: threshold.toFixed(thr.digits), count: shown.length })}
               list={thr.split !== null ? 'whole-threshold-split' : undefined}
               data-testid="whole-threshold"
@@ -878,7 +883,7 @@ export function PaperNet({ active, scopes, selected, onSelect, onVicinity }: Pro
                 {t('network.whole.thresholdSplit', { value: thr.split.toFixed(2) })}
               </span>
             )}
-          </label>
+          </div>
         )}
         <button type="button" className="net-chip" onClick={reflow} data-testid="whole-reflow">
           {t('network.whole.reflow')}

@@ -32,7 +32,7 @@ const record = (i: number, extra: Record<string, unknown> = {}) =>
     ref: i === 1 ? { venue: 'Journal of Tests' } : {},
     arxivId: i === 2 ? '2101.00001' : null,
     doi: i === 3 ? '10.1234/abc' : null,
-    tags: i % 2 === 0 ? ['tagA'] : ['tagB'],
+    tags: i % 2 === 0 ? ['tagA'] : i === 1 ? ['tagB', 'shelf'] : ['tagB'],
     study: { state: i === 1 ? 'reading' : 'to-read', underlined: { value: i === 1, origin: 'manual' } },
     ai: { summary: { value: `Summary of ${i}`, meta: { model: 'm', provider: 'mock', date: NOW, source: 'job' }, review: { status: i === 1 ? 'accepted' : 'proposed' } } },
     ...extra,
@@ -89,7 +89,7 @@ beforeEach(async () => {
   store = createLibraryStore({ rootPath: root, deviceId: 'device-12345678' });
   await store.init();
   await store.writeConfig(config());
-  await store.writeTaxonomy(taxonomyFileSchema.parse({ nodes: [{ id: 'tagA', label: 'Topic A' }, { id: 'tagB', label: 'Topic B' }] }));
+  await store.writeTaxonomy(taxonomyFileSchema.parse({ nodes: [{ id: 'tagA', label: 'Topic A' }, { id: 'tagB', label: 'Topic B' }, { id: 'shelf', label: 'Shelf Zeta', origin: 'folder' }] }));
   for (let i = 0; i < COUNT; i++) {
     await store.documents.put(record(i));
     await mkdir(path.join(root, i < 6 ? 'open' : 'private'), { recursive: true });
@@ -172,6 +172,9 @@ describe('export:run', () => {
     expect(await read('brain', 'papers', `${key1}.md`)).toContain(`[[${manifest.citekeys[hex(0)]}]]`); // cited by
     expect(await read('brain', 'sources', 'paths.tsv')).toContain(path.join(root, 'open', 'p1.pdf'));
     expect(await read('brain', 'INDEX.md')).toContain('Topic A');
+    // A folder tag (D-645) is a place, not a concept: no tag, no concept page (m4).
+    expect(card1).toContain('Topic B');
+    for (const f of [card1, await read('brain', 'INDEX.md'), await read('brain', 'graph.json')]) expect(f).not.toContain('Shelf Zeta');
     const graph = JSON.parse(await read('brain', 'graph.json'));
     expect(graph.edges.some((e: any) => e.type === 'cites')).toBe(true);
     // The library is as it was.

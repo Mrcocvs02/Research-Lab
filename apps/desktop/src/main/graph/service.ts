@@ -299,7 +299,8 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 function similarFromModel(view: LibraryView, lm: LoadedModel, rec: DocumentRecord, i: number, limit: number): SimilarItem[] {
   const m = lm.model;
   const kw = keywordTagIds(view.tax);
-  const mine = new Set(view.tagsOf(rec).filter((t) => !kw.has(t)));
+  // A shared folder is not a shared tag (D-645): the model already sees the folder.
+  const mine = new Set(view.tagsOf(rec).filter((t) => !kw.has(t) && !view.lookup.isFolder(t)));
   const vec = (k: number) => modelVector(m, k);
   const vi = vec(i);
   const items: SimilarItem[] = [];

@@ -35,7 +35,7 @@ export { abortError } from './types.js';
 export type { Edge, GraphDoc, RunContext, SparseVec } from './types.js';
 export { makeRandom } from './random.js';
 export { tokenize } from './text.js';
-export { DISPLAY_WEIGHT, MIN_LINK_WEIGHT, PPR_DEFAULTS, buildNetwork, relatedPapers, shufflesFor } from './network-ppr.js';
+export { DISPLAY_WEIGHT, LINKS_PER_PAPER, MIN_LINK_WEIGHT, PPR_DEFAULTS, buildNetwork, relatedPapers, shufflesFor } from './network-ppr.js';
 export type { Network, NetworkEdge, NetworkInput, NetworkLink, NetworkOptions, NetworkReason, NetworkStrength, PprParams } from './network-ppr.js';
 export { MIN_TAGS_FOR_NETWORK, composeEvidence } from './network-evidence.js';
 export type { ComposedEdge, ComposedKind } from './network-evidence.js';

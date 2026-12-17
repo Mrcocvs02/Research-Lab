@@ -13,6 +13,8 @@ export interface TaxonomyLookup {
   expandTags(ids: readonly string[]): string[];
   /** The tags of a record as every reader sees them: its own, what they imply, and its visible research-group tags (D-488). */
   tagsOfRecord(rec: Pick<DocumentRecord, 'tags' | 'groups' | 'groupsHidden'>): string[];
+  /** A folder tag (D-645, `origin: 'folder'`): a place, not a concept; the graph model, the tag facet and the exports leave it out. */
+  isFolder(id: string): boolean;
   /** Ancestors (by `parents`, transitively) of `ids` that are not in `ids`: a filter for a tag finds its descendants (D-130). */
   ancestorsOf(ids: readonly string[]): string[];
   /**
@@ -51,6 +53,7 @@ export function makeTaxonomyLookup(tax: Pick<TaxonomyFile, 'nodes' | 'documentTy
       return [...out];
     },
     tagsOfRecord: (rec) => [...new Set([...self.expandTags(rec.tags), ...visibleGroupTags(rec)])],
+    isFolder: (id) => nodes.get(id)?.origin === 'folder',
     ancestorsOf(ids) {
       const seen = new Set<string>(ids);
       const out: string[] = [];

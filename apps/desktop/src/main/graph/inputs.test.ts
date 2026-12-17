@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentRecord, LibraryStore } from '@rl/core';
-import { MAX_GRAPH_DOCS, loadGraphDocs } from './inputs.js';
+import { makeTaxonomyLookup } from '../library/indexable.js';
+import { MAX_GRAPH_DOCS, loadGraphDocs, toGraphDoc } from './inputs.js';
 
 const record = (i: number): DocumentRecord =>
   ({ id: i.toString(16).padStart(16, '0'), hash: 'h'.repeat(64), path: `f/p${i}.pdf`, title: `Title number ${i} about kelp forests`, tags: [], ai: {}, missing: false, revision: 1 }) as unknown as DocumentRecord;
@@ -37,5 +38,14 @@ describe('loadGraphDocs', () => {
     const [d] = await loadGraphDocs(store([record(1), record(2)], [file]), { stats });
     expect(d!.refs).toHaveLength(200);
     expect(stats.trimmedCitations).toBe(1);
+  });
+});
+
+describe('toGraphDoc', () => {
+  it('leaves the folder tags out of the tags of the graph model (D-645, G6)', () => {
+    const lookup = makeTaxonomyLookup({ nodes: [{ id: 'c1', label: 'Kelp', origin: 'user' }, { id: 'f1', label: 'A › B', origin: 'folder' }] } as never);
+    expect(toGraphDoc({ ...record(1), tags: ['c1', 'f1'] }, lookup).tags).toEqual(['c1']);
+    expect(lookup.isFolder('f1')).toBe(true);
+    expect(lookup.isFolder('c1')).toBe(false);
   });
 });

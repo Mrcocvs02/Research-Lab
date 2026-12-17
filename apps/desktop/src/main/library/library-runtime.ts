@@ -688,9 +688,11 @@ export class LibraryRuntime {
     const f = await this.d.index.facets(query);
     const tax = await this.taxonomy();
     const labels = { tags: {} as Record<string, string>, types: {} as Record<string, string> };
-    for (const b of f.tags) labels.tags[b.value] = tax.tagLabel(b.value) ?? b.value;
+    // Folder tags repeat the folder facet: not in the tag facet.
+    const tags = f.tags.filter((b) => !tax.isFolder(b.value));
+    for (const b of tags) labels.tags[b.value] = tax.tagLabel(b.value) ?? b.value;
     for (const b of f.types) labels.types[b.value] = tax.typeLabel(b.value) ?? b.value;
-    return { ...f, labels };
+    return { ...f, tags, labels };
   }
 
   ids(query: SearchQuery): Promise<{ total: number; ids: string[] }> {

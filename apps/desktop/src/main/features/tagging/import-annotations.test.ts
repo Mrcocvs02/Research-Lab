@@ -84,9 +84,12 @@ describe('annotation import', () => {
     try {
       await writeFile(path.join(only, 'a.json'), JSON.stringify({ paper_id: `doc:${hex(3)}`, tags: [tag('Lecture notes', 1)] }));
       await writeFile(path.join(only, 'b.json'), JSON.stringify({ paper_id: 'doc:ffffffffffffffff', tags: [tag('Lost', 1)] }));
+      // The id wins over an arXiv id held by two records (which alone would be ambiguous), whatever its case.
+      await store.documents.put(doc(10, { arxivId: '2406.10195' }));
+      await writeFile(path.join(only, 'c.json'), JSON.stringify({ paper_id: `doc:${hex(10).toUpperCase()}`, arxiv_id: '2406.10195', tags: [tag('Own', 1)] }));
       const call = harness(only);
       const p = ok(await call('tagging:importPreview', { paths: [only] }));
-      expect(p).toMatchObject({ files: 2, matched: 1 });
+      expect(p).toMatchObject({ files: 3, matched: 2 });
       expect(p.unmatched).toEqual([{ file: 'b.json', paperId: 'doc:ffffffffffffffff', reason: 'none' }]);
     } finally {
       await rm(only, { recursive: true, force: true });

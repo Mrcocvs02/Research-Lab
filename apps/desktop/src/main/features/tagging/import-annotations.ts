@@ -122,8 +122,11 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
   const docs = new Map<string, DocPlan>();
   for (const { file, data } of files) {
     const hits = new Map<string, DocumentRecord>();
-    const own = data.docId ? records.find((r) => r.id === data.docId && !r.missing) : undefined;
-    for (const r of [...(own ? [own] : []), ...(data.arxivId ? (byArxiv.get(data.arxivId) ?? []) : []), ...(data.doi ? (byDoi.get(data.doi) ?? []) : [])]) hits.set(r.id, r);
+    // A file that names its document by id (D-637) matches that document only: never another copy by arXiv id or DOI.
+    if (data.docId) {
+      const own = records.find((r) => r.id === data.docId && !r.missing);
+      if (own) hits.set(own.id, own);
+    } else for (const r of [...(data.arxivId ? (byArxiv.get(data.arxivId) ?? []) : []), ...(data.doi ? (byDoi.get(data.doi) ?? []) : [])]) hits.set(r.id, r);
     if (hits.size !== 1) {
       counts.unmatched.push({ file, paperId: data.paperId, reason: hits.size === 0 ? 'none' : 'ambiguous' });
       continue;

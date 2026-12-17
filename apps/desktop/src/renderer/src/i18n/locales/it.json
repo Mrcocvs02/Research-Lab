@@ -51,6 +51,7 @@
     "networkRateLimited": "Una fonte online chiede di rallentare (limite di richieste). Riprova fra qualche minuto.",
     "networkHttp": "Una fonte online ha risposto con un errore. Riprova più tardi.",
     "networkTimeout": "Una fonte online non ha risposto in tempo. Riprova tra poco.",
+    "folderTag": "Questo tag rappresenta una cartella della libreria e la segue: rinomina o sposta la cartella stessa.",
     "doiOwned": "Un altro documento della libreria ha già questo DOI, quindi la versione pubblicata non è stata applicata.",
     "STOPPED": "non provata: le fonti precedenti continuavano a fallire",
     "PARTIAL": "più opere di quelle che un controllo legge: controlla di nuovo per continuare",

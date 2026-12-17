@@ -14,6 +14,8 @@ export function errorMessage(error: unknown, t: TFunction): string {
   if (err.code === 'INVALID_REQUEST' && err.details?.reason === 'members-limit') return t('projects.tooManyResult', { limit: err.details.limit, n: err.details.count });
   // Applying a published version that would give two documents one DOI.
   if (err.code === 'CONFLICT' && err.details?.reason === 'doi-owned') return t('errors.doiOwned');
+  // A folder tag renamed, merged or moved by hand (D-657): it follows its folder.
+  if (err.code === 'INVALID_REQUEST' && err.details?.reason === 'folder-tag') return t('errors.folderTag');
   // A change group that may be incomplete in the log (very large log): never undone partially.
   if (err.code === 'CONFLICT' && err.details?.reason === 'partial-group') return t('history.partialRefused');
   // An online source could not be reached: say why (offline, rate limit, an HTTP error).

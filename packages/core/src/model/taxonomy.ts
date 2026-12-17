@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isoDateSchema, itemIdSchema, legacySchema, schemaVersionSchema } from '../common.js';
+import { isoDateSchema, itemIdSchema, legacySchema, relativePathSchema, schemaVersionSchema } from '../common.js';
 
 /**
  * Upper bounds of a taxonomy file (the file is synced and untrusted). Texts and per-node lists match what the
@@ -45,6 +45,8 @@ export const taxonomyNodeSchema = z.object({
   family: taxonomyFamilySchema.optional(),
   /** Link to a concept of the field vocabulary pack, `<packId>/<conceptId>` (D-516). The aliases of the concept are used for recognition only. */
   pack: z.string().min(3).max(L.pack).optional(),
+  /** Only on a folder tag (origin `folder`): the folder it stands for, relative to the library root (D-657). The label is shown, never parsed. */
+  folder: relativePathSchema.optional(),
   createdAt: isoDateSchema.optional(),
   legacy: legacySchema.optional(),
 });

@@ -20,6 +20,21 @@ const fails = (fn: () => unknown): AppError => {
   throw new Error('expected a failure');
 };
 
+describe('folder tags (D-657)', () => {
+  it('refuses to rename, merge or move a folder tag, or to hang a node under one', () => {
+    const tax = file([node('fam', { origin: 'folder' }), node('f', { origin: 'folder', parents: ['fam'], folder: 'a' }), node('u')]);
+    const ops: TaxonomyOp[] = [
+      { op: 'rename', id: 'f', label: 'Mine' },
+      { op: 'merge', from: 'u', into: 'f' },
+      { op: 'merge', from: 'f', into: 'u' },
+      { op: 'move', id: 'f', parents: [] },
+      { op: 'move', id: 'u', parents: ['f'] },
+    ];
+    for (const op of ops) expect(fails(() => run(tax, op)).details).toMatchObject({ reason: 'folder-tag' });
+    expect(run(tax, { op: 'rename', id: 'u', label: 'Mine' }).taxonomy.nodes[2]?.label).toBe('Mine');
+  });
+});
+
 describe('setFamily, depth, distinct (pure)', () => {
   it('setFamily: only on a root; one keywords family at most; null clears', () => {
     const tax = file([node('a'), node('b'), node('c', { parents: ['a'] })]);

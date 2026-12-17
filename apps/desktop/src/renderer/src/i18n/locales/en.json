@@ -51,6 +51,7 @@
     "networkRateLimited": "An online source asked to slow down (rate limit). Try again in a few minutes.",
     "networkHttp": "An online source answered with an error. Try again later.",
     "networkTimeout": "An online source did not answer in time. Try again in a moment.",
+    "folderTag": "This tag stands for a folder of your library and follows it: rename or move the folder itself.",
     "doiOwned": "Another document of your library already has this DOI, so the published version was not applied.",
     "STOPPED": "not tried: the sources before it kept failing",
     "PARTIAL": "more works than one check reads: check again to continue",

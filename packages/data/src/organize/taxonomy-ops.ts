@@ -121,6 +121,11 @@ export function applyTaxonomyOps(input: TaxonomyFile, ops: readonly TaxonomyOp[]
     if (!n) throw missing(i, id);
     return n;
   };
+  /** Folder tags follow the library's folders (D-657): the next sync would undo any rename, merge or move, or drop what hangs on them. */
+  const notFolder = (i: number, n: TaxonomyNode): TaxonomyNode => {
+    if (n.origin === 'folder') throw bad(i, 'folder tags follow the library folders: rename or move the folder itself', { id: n.id, reason: 'folder-tag' });
+    return n;
+  };
   const existing = (i: number, ids: readonly string[], self?: string): string[] => {
     const map = byId();
     const out = uniq(ids);
@@ -156,14 +161,15 @@ export function applyTaxonomyOps(input: TaxonomyFile, ops: readonly TaxonomyOp[]
         break;
       }
       case 'rename': {
-        const n = node(i, op.id);
+        const n = notFolder(i, node(i, op.id));
         n.label = op.label;
         n.aliases = withAliases(op.label, n.aliases, []);
         break;
       }
       case 'move': {
-        const n = node(i, op.id);
+        const n = notFolder(i, node(i, op.id));
         n.parents = existing(i, op.parents, op.id);
+        for (const p of n.parents) notFolder(i, node(i, p));
         assertAcyclic(tax.nodes, 'parents', i);
         ext?.afterMove(tax, n, i);
         break;
@@ -193,8 +199,8 @@ export function applyTaxonomyOps(input: TaxonomyFile, ops: readonly TaxonomyOp[]
       }
       case 'merge': {
         if (op.from === op.into) throw bad(i, 'cannot merge a node into itself', { id: op.from });
-        const from = node(i, op.from);
-        const into = node(i, op.into);
+        const from = notFolder(i, node(i, op.from));
+        const into = notFolder(i, node(i, op.into));
         if (into.status === 'deprecated') throw bad(i, 'cannot merge into a deprecated node', { id: op.into });
         into.aliases = withAliases(into.label, into.aliases, [from.label, ...from.aliases]);
         into.implies = uniq([...into.implies, ...from.implies]).filter((x) => x !== into.id && x !== from.id);

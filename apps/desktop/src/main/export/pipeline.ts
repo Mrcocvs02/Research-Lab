@@ -160,8 +160,10 @@ export async function generate(o: PipelineOptions, sink: Sink): Promise<Pipeline
 
   // Concepts: taxonomy tags used by the selection, and clusters of the graph model.
   const lookup = c.view.lookup;
+  // Folder tags (D-645) are places, not concepts: never exported as tags or concept pages.
+  const tagLabels = (ids: readonly string[]): string[] => ids.filter((t) => !lookup.isFolder(t)).map((t) => lookup.tagLabel(t) ?? t);
   const tagDocs = new Map<string, string[]>();
-  for (const d of docs) for (const t of c.view.tagsOf(d)) (tagDocs.get(t) ?? tagDocs.set(t, []).get(t)!).push(d.id);
+  for (const d of docs) for (const t of c.view.tagsOf(d)) if (!lookup.isFolder(t)) (tagDocs.get(t) ?? tagDocs.set(t, []).get(t)!).push(d.id);
   const tagList = [...tagDocs.entries()]
     .flatMap(([id, ids]) => {
       const label = lookup.tagLabel(id);
@@ -285,7 +287,7 @@ export async function generate(o: PipelineOptions, sink: Sink): Promise<Pipeline
   const citeEdges: Array<[string, string]> = [];
   for (const d of docs) for (const l of refsOf.get(d.id) ?? []) if (l.matchedDocId && l.matchedDocId !== d.id && selected.has(l.matchedDocId)) citeEdges.push([key(d), key(selected.get(l.matchedDocId) as DocumentRecord)]);
   const graph = graphJson({
-    papers: docs.map((d) => ({ citekey: key(d), docId: d.id, title: titleOf(d), year: d.year, tags: d.tags.map((t) => lookup.tagLabel(t) ?? t), concepts: (conceptsOfDoc.get(d.id) ?? []).map((k) => k.slug) })),
+    papers: docs.map((d) => ({ citekey: key(d), docId: d.id, title: titleOf(d), year: d.year, tags: tagLabels(d.tags), concepts: (conceptsOfDoc.get(d.id) ?? []).map((k) => k.slug) })),
     concepts: [...tagList.map((t) => ({ slug: tagSlug.get(t.id) as string, label: t.label, kind: 'tag' as const })), ...clusterList.map((k) => ({ slug: clusterSlug.get(k.idx) as string, label: k.label, kind: 'cluster' as const }))],
     cites: citeEdges,
   });
@@ -311,7 +313,7 @@ export async function generate(o: PipelineOptions, sink: Sink): Promise<Pipeline
       venue: d.ref.venue,
       arxivId: d.arxivId,
       doi: d.doi,
-      tags: d.tags.map((t) => lookup.tagLabel(t) ?? t),
+      tags: tagLabels(d.tags),
       study: d.study.state,
       underlined: d.study.underlined.value,
       description,

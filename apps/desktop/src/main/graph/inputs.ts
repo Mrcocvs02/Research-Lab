@@ -36,7 +36,8 @@ export function toGraphDoc(rec: DocumentRecord, tax: TaxonomyLookup, src: GraphT
     abstract: ai || src.abstract || '',
     keywords: [...(usable(rec.ai.keywords) ?? []), ...(usable(rec.ai.synonyms) ?? [])],
     text: src.text ?? '',
-    tags: tax.tagsOfRecord(rec),
+    // Folder tags are not concepts (D-645): the folder is already `folder`, and a shared ancestor folder would make no pair unexpected.
+    tags: tax.tagsOfRecord(rec).filter((id) => !tax.isFolder(id)),
     refs: src.citations?.refs ?? [],
     cites: src.citations?.cites ?? [],
   };

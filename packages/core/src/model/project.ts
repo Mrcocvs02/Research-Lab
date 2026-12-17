@@ -39,6 +39,8 @@ export const projectSchema = z.object({
   readingPlan: z.array(readingPlanItemSchema).max(PROJECT_LIMITS.members).default([]),
   /** Status before archiving (`projects:delete`), restored by `projects:restore`. */
   archivedFrom: projectStatusSchema.optional(),
+  /** `folder-gone`: archived by the folder sync because its folder was not found; revived when the folder comes back (D-656). */
+  archivedReason: z.enum(['folder-gone']).optional(),
   /** `folder`: made and kept in step by the app for one folder of the library (D-646); absent = made by the user. */
   origin: z.enum(['user', 'folder']).optional(),
   /** The folder of a folder project, relative to the library root (`/` separators). */

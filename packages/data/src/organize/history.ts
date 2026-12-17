@@ -79,7 +79,7 @@ const TAG_SIDE_FIELDS = ['tagOrigin', 'mainTags', 'tagMeta', 'tagging'] as const
 const DOCUMENT_RESTORABLE = new Set<string>(['title', 'authors', 'year', 'type', 'ref', 'doi', 'arxivId', 'userDescription', 'study', 'extracted', 'publication', 'tags']);
 /** AI fields a review decision changes (`ai.review` entries hold the whole field before and after, or null when absent). */
 const AI_RESTORABLE = new Set<string>(['summary', 'description', 'keywords', 'synonyms', 'suggestedTags', 'suggestedNewTags', 'relations']);
-const PROJECT_RESTORABLE = new Set<string>(['kind', 'name', 'description', 'status', 'members', 'notes', 'readingPlan', 'archivedFrom', 'folder', 'parentId']);
+const PROJECT_RESTORABLE = new Set<string>(['kind', 'name', 'description', 'status', 'members', 'notes', 'readingPlan', 'archivedFrom', 'archivedReason', 'folder', 'parentId']);
 
 const invalidEntry = (what: string, details: Rec = {}) => new AppError('SCHEMA_INVALID', `A recorded change of ${what} is not valid; it cannot be reverted`, { conflict: 'invalid-entry', ...details });
 
@@ -98,7 +98,7 @@ function restoreFields(current: Rec, entry: ChangeEntry, id: string, allowed: Re
   }
   for (const key of Object.keys(before)) {
     const v = before[key];
-    if (v === null && (key === 'extracted' || key === 'archivedFrom' || key === 'folder' || key === 'parentId')) delete current[key];
+    if (v === null && (key === 'extracted' || key === 'archivedFrom' || key === 'archivedReason' || key === 'folder' || key === 'parentId')) delete current[key];
     else current[key] = v;
   }
 }
@@ -160,6 +160,9 @@ export function restoreDocument(cur: DocumentRecord, entries: readonly ChangeEnt
   }
   return parsed.data;
 }
+
+/** A change the app makes to follow the library (the folder sync, D-659): not undoable, since the next scan would redo it. */
+const bySync = (g: { actor: string }): boolean => g.actor === 'system';
 
 /** A change's summary without the Undo/Redo words that reverting it put in front. */
 export const baseSummary = (summary: string): string => summary.replace(/^(?:(?:Undo|Redo): )+/, '');
@@ -355,7 +358,7 @@ export class HistoryService {
   }
 
   private defaultUndo(groups: Group[], a: ReturnType<HistoryService['analyse']>): Group | undefined {
-    return [...groups].reverse().find((x) => x.deviceId === this.c.deviceId && !x.partial && (a.depth.get(x.changeId) ?? 0) === 0 && !a.undone.get(x.changeId) && x.entries.every((e) => SUPPORTED.has(e.action)));
+    return [...groups].reverse().find((x) => x.deviceId === this.c.deviceId && !x.partial && (a.depth.get(x.changeId) ?? 0) === 0 && !a.undone.get(x.changeId) && !bySync(x) && x.entries.every((e) => SUPPORTED.has(e.action)));
   }
 
   private defaultRedo(groups: Group[], a: ReturnType<HistoryService['analyse']>): Group | undefined {
@@ -388,7 +391,7 @@ export class HistoryService {
             taxonomy: g.entries.filter((e) => e.target.kind === 'taxonomy').length,
             projects: new Set(g.entries.filter((e) => e.target.kind === 'project').map((e) => e.target.id)).size,
           },
-          undoable: !g.partial && !undone && g.entries.every((e) => SUPPORTED.has(e.action)),
+          undoable: !g.partial && !undone && !bySync(g) && g.entries.every((e) => SUPPORTED.has(e.action)),
           undone,
           mine: g.deviceId === this.c.deviceId,
           incomplete: g.partial,
@@ -404,6 +407,7 @@ export class HistoryService {
       g = a.byId.get(changeId);
       if (!g) throw new AppError('NOT_FOUND', 'Unknown change', { changeId });
       if (a.undone.get(g.changeId)) throw new AppError('CONFLICT', 'This change was already undone', { conflict: 'already-undone', changeId });
+      if (bySync(g)) throw new AppError('CONFLICT', 'The next scan would redo this change', { conflict: 'by-sync', changeId });
     } else {
       g = this.defaultUndo(groups, a);
       if (!g) throw new AppError('NOT_FOUND', 'Nothing to undo');

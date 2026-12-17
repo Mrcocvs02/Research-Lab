@@ -4,6 +4,8 @@ import type { ChangeContext, LogReport } from '../store.js';
 /** A store that can credit its changes to one user operation (the file store of `@rl/data`). */
 export interface OrganizerStore extends LibraryStore {
   withChange(ctx: ChangeContext): LibraryStore;
+  /** Same store, crediting another actor in the change log (the file store of `@rl/data`). */
+  withActor?(actor: 'user' | 'ai' | 'import' | 'system'): OrganizerStore;
   /** Cheap fingerprint of the change-log files (names, sizes, mtimes): equal fingerprints, equal logs. */
   logSignature?(): Promise<string>;
   /** `readLog` plus the change groups that may be incomplete (the file store of `@rl/data`; D-182). */

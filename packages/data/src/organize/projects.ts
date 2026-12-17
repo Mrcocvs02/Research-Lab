@@ -188,6 +188,7 @@ export class ProjectService {
           next.status = patch.status;
           if (patch.status === 'archived') next.archivedFrom = cur.status;
           else delete next.archivedFrom;
+          delete next.archivedReason;
         }
         return JSON.stringify(next) === JSON.stringify(cur) ? null : next;
       },
@@ -203,7 +204,7 @@ export class ProjectService {
   restore(id: string): Promise<ProjectResult> {
     return this.write(id, 'Restore project', (cur) => {
       if (cur.status !== 'archived') return null;
-      const { archivedFrom, ...rest } = cur;
+      const { archivedFrom, archivedReason: _auto, ...rest } = cur;
       return { ...rest, status: archivedFrom && archivedFrom !== 'archived' ? archivedFrom : 'active' };
     });
   }

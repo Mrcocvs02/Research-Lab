@@ -494,7 +494,7 @@
       "search": "Go to a document",
       "searchPlaceholder": "Find a document in the network…",
       "show": "Show",
-      "weak": "Weak links",
+      "weak": "Weak and candidate links",
       "isolated": "Documents without links",
       "reflow": "Re-layout",
       "count": "{{papers}} documents · {{edges}} links · {{groups}} groups",
@@ -542,7 +542,8 @@
       "threshold": "Link threshold",
       "thresholdValue_one": "{{value}} · {{count}} link",
       "thresholdValue_other": "{{value}} · {{count}} links",
-      "thresholdSplit": "beyond {{value}}: the network splits"
+      "thresholdSplit": "beyond {{value}}: the network splits",
+      "candidate": "Candidate (not kept by the network)"
     }
   }
 }

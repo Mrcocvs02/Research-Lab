@@ -101,7 +101,8 @@ export function planImport(files: readonly Loaded[], invalid: AnnotationImportCo
     push(byArxiv, arxivIdOf(r), r);
     push(byDoi, bareDoi(r.doi), r);
   }
-  const index = indexNodes(tax.nodes);
+  // Folder tags are never reused (D-658): they follow the folders, and the next sync would drop them from documents of other folders.
+  const index = indexNodes(tax.nodes.filter((n) => n.origin !== 'folder'));
   const nodes: NewNode[] = [];
   // Concept -> its tag (real, or the placeholder of a node this import makes). The names of the taxonomy come first in the index.
   const packed = new Map<string, string>();

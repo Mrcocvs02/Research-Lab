@@ -93,6 +93,21 @@ describe('annotation import', () => {
     }
   });
 
+  it('never reuses a folder tag (D-658): a label equal to a folder name becomes a tag of its own', async () => {
+    const only = await mkdtemp(path.join(os.tmpdir(), 'rl-imp-fold-'));
+    try {
+      const tax = await store.readTaxonomy();
+      await store.writeTaxonomy({ ...tax, nodes: [...tax.nodes, { id: 'fam', label: 'Folders', parents: [], aliases: [], implies: [], status: 'active', origin: 'folder', family: 'many' }, { id: 'fold', label: 'Clustering', parents: ['fam'], aliases: [], implies: [], status: 'active', origin: 'folder', folder: 'Clustering' }] });
+      await writeFile(path.join(only, 'a.json'), JSON.stringify({ paper_id: `doc:${hex(3)}`, tags: [tag('Clustering', 1)] }));
+      ok(await harness(only)('tagging:import', { paths: [only] }));
+      const made = (await store.readTaxonomy()).nodes.filter((n) => n.label === 'Clustering');
+      expect(made.map((n) => n.origin).sort()).toEqual(['folder', 'import']);
+      expect((await get(3)).tags).toEqual([made.find((n) => n.origin === 'import')!.id]);
+    } finally {
+      await rm(only, { recursive: true, force: true });
+    }
+  });
+
   it('previews without writing: papers matched by arXiv id and DOI, never guessed, files skipped or refused', async () => {
     const call = harness();
     const before = await taxonomyText();

@@ -15,7 +15,7 @@ import {
 } from './shortcuts.js';
 
 const docId = (n: number) => n.toString(16).padStart(16, '0');
-const emptyReport = { finishedAt: null, summary: null, firstScan: false, added: [], changed: [], moved: [], missing: [], failed: [], truncated: false };
+const emptyReport = { finishedAt: null, summary: null, firstScan: false, added: [], changed: [], moved: [], missing: [], failed: [], skipped: [], truncated: false };
 
 describe('defaultAppSettings({ locale }) (D-357)', () => {
   it('starts in Italian for an Italian system and in English otherwise', () => {
@@ -111,13 +111,14 @@ describe('scan:report (§9)', () => {
     expect(def.response.parse(emptyReport)).toEqual(emptyReport);
     const full = {
       finishedAt: '2026-11-18T10:00:00.000Z',
-      summary: { added: 2, changed: 1, moved: 0, missing: 1, unchanged: 10, extracted: 3, failed: 1 },
+      summary: { added: 2, changed: 1, moved: 0, missing: 1, unchanged: 10, extracted: 3, failed: 1, skipped: 0 },
       firstScan: true,
       added: [docId(1), docId(2)],
       changed: [docId(3)],
       moved: [],
       missing: [docId(4)],
       failed: [docId(5)],
+      skipped: [],
       truncated: false,
     };
     expect(def.response.parse(full)).toEqual(full);

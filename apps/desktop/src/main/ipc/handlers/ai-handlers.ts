@@ -8,7 +8,7 @@ import { AppError } from '@rl/core';
 import { accountService } from '../../ai/account.js';
 import { ChatStore } from '../../ai/chat-store.js';
 import { listUserCommands } from '../../ai/guide-files.js';
-import { abortAllChatTurns, cancelTurn, computePreview, computeStatus, discardConversationTurns, loadCtx, monthUsage, startChatTurn } from '../../ai/service.js';
+import { abortAllChatTurns, cancelTurn, computePreview, computeStatus, discardConversationTurns, loadCtx, monthUsage, scopeFolders, startChatTurn } from '../../ai/service.js';
 import { aiSends, monthOf } from '../../ai/usage.js';
 import { setTokenCap, tokenUsage } from '../../ai/token-cap.js';
 import { usageAll } from '../../ai/usage-all.js';
@@ -47,9 +47,10 @@ export const aiHandlers = (s: MainServices): DomainHandlers<'ai'> => ({
     });
     return { ok: true as const };
   },
-  'ai:preview': async ({ purpose, model, docIds, promptChars }) => {
+  'ai:preview': async ({ purpose, model, docIds, promptChars, scope }) => {
     const ctx = await loadCtx(s);
-    return (await computePreview(s, ctx, { purpose, model, docIds, promptChars })).preview;
+    const sourceFolders = await scopeFolders(ctx, scope);
+    return (await computePreview(s, ctx, { purpose, model, docIds, promptChars, ...(sourceFolders ? { sourceFolders } : {}) })).preview;
   },
   'ai:usage': async ({ month }) => {
     const rt = await s.runtime.require();

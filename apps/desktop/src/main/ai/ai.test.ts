@@ -132,6 +132,12 @@ describe('ai:usage and ai:log', () => {
 });
 
 describe('ai:preview', () => {
+  it('lists only the folders of the sources (D-661)', async () => {
+    await store.writeConfig(config({ aiEnabledFolders: ['open', 'closed'] }));
+    const ask = (scope?: unknown) => harness()('ai:preview', { purpose: 'chat', model: 'claude-haiku-5-5', docIds: [], promptChars: 10, ...(scope ? { scope } : {}) });
+    expect(ok(await ask()).folders).toEqual(['open', 'closed']);
+    expect(ok(await ask({ kind: 'docs', docIds: [hex(2)] })).folders).toEqual(['closed']);
+  });
   const preview = (call: ReturnType<typeof harness>, over: Record<string, unknown> = {}) => call('ai:preview', { purpose: 'chat', model: 'claude-haiku-5-5', docIds: [hex(1), hex(2), hex(99)], promptChars: 400, ...over });
 
   it('splits allowed from refused with reasons, and does the token and price math', async () => {

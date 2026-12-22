@@ -299,6 +299,12 @@ export async function resolveScope(rt: LibraryRuntime, cfg: LibraryConfig, scope
   return (await rt.store.documents.list()).filter((d) => !d.missing && wanted(d) && aiVisible(d.path, cfg));
 }
 
+const foldersOf = (docs: readonly DocumentRecord[]): string[] => [...new Set(docs.map((d) => folderOf(d.path)))];
+
+/** The folders a chat with these sources may read, for its preview; undefined: every enabled folder. */
+export const scopeFolders = async (ctx: AiCtx, scope: ChatScope | undefined): Promise<string[] | undefined> =>
+  scope && scope.kind !== 'library' ? foldersOf(await resolveScope(ctx.rt, ctx.cfg, scope)) : undefined;
+
 /** The list of the sources as DATA, when it is short enough to help the model. */
 function sourcesBlock(sources: readonly DocumentRecord[]): string {
   const lines = sources.map((d) => `${d.id} | ${clip(d.title ?? d.path, 150).replace(/\s+/g, ' ')}${d.year ? ` (${d.year})` : ''}`);
@@ -393,7 +399,7 @@ async function prepareTurn(s: MainServices, ctx: AiCtx, input: SendInput, turnId
   const sources = scope ? await resolveScope(rt, cfg, scope) : undefined;
   if (sources?.length === 0) throw new AppError('INVALID_REQUEST', 'No document of these sources may be read', { reason: 'empty-scope' });
   const sourceIds = sources ? new Set<string>(sources.map((d) => d.id)) : undefined;
-  const sourceFolders = sources ? [...new Set(sources.map((d) => folderOf(d.path)))] : undefined;
+  const sourceFolders = sources && foldersOf(sources);
   // 3. Context documents: only from enabled folders. A refusal stops the whole send (nothing partial goes).
   // An earlier confirmation given for limited sources covers only the folders it listed.
   const known = existing?.confirmedFolders;

@@ -3,6 +3,7 @@ import { documentIdSchema, isoDateSchema, itemIdSchema, relativePathSchema } fro
 import { AI_LIMITS } from '../../limits.js';
 import { aiAuthModeSchema, aiProviderIdSchema } from '../../settings.js';
 import { defineChannels, defineEvents } from '../registry.js';
+import { chatScopeSchema } from './chat.js';
 
 /** How the provider reaches Claude: the user's Claude Code login, an API key in the OS secure store, or nothing. */
 export const aiAuthSchema = z.enum(['claude-code', 'api-key', 'none']);
@@ -109,6 +110,8 @@ export const aiChannels = defineChannels('ai', {
       model: z.string().min(1).max(100),
       docIds: z.array(documentIdSchema).max(AI_LIMITS.jobDocs).default([]),
       promptChars: z.number().int().nonnegative().max(10_000_000).default(0),
+      /** Chat only: the sources of the turn (D-661); `folders` then lists only theirs. */
+      scope: chatScopeSchema.optional(),
     }),
     response: aiPreviewSchema,
   },

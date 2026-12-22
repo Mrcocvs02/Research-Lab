@@ -145,7 +145,7 @@
       "noteTemplates": "Note templates|template literature placeholders markdown",
       "citeKeySchema": "Citation keys|bibtex ris csl references cite key author year",
       "experimental": "Experimental features|guide highlights margin beta labs",
-      "paperNetwork": "Document network|map edges concepts tags similarity text links network"
+      "paperNetwork": "Document network|paper network papers map edges concepts tags similarity text links network"
     },
     "search": {
       "label": "Search settings",

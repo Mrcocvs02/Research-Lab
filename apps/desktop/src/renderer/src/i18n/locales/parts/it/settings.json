@@ -145,7 +145,7 @@
       "noteTemplates": "Modelli di nota|modello letteratura segnaposto markdown",
       "citeKeySchema": "Chiavi di citazione|bibtex ris csl riferimenti chiave cite autore anno",
       "experimental": "Funzioni sperimentali|guida evidenziazioni margine beta prove",
-      "paperNetwork": "Rete dei documenti|mappa archi concetti tag somiglianza testo collegamenti rete"
+      "paperNetwork": "Rete dei documenti|rete dei paper mappa archi concetti tag somiglianza testo collegamenti rete"
     },
     "search": {
       "label": "Cerca nelle impostazioni",

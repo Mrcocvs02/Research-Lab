@@ -7,6 +7,7 @@ export * from './ipc/index.js';
 export * from './log.js';
 export * from './limits.js';
 export * from './model/index.js';
+export * from './quote.js';
 export * from './security.js';
 export * from './services/index.js';
 export * from './settings.js';

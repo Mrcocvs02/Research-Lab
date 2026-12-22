@@ -24,6 +24,32 @@ export const chatUsageSchema = z.object({
   usd: z.number().nonnegative().nullable(),
 });
 
+/**
+ * The sources of a conversation (D-661): what the agent may search and read. Main enforces it in the tools, on top of the
+ * folders enabled for the AI. A project or a folder is resolved at each turn, so new papers of it are included.
+ */
+export const chatScopeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('library') }),
+  z.object({ kind: z.literal('project'), projectId: itemIdSchema }),
+  /** Relative to the library root, sub-folders included. */
+  z.object({ kind: z.literal('folder'), folder: z.string().min(1).max(1000) }),
+  z.object({ kind: z.literal('docs'), docIds: z.array(documentIdSchema).min(1).max(AI_LIMITS.scopeDocs) }),
+]);
+
+/**
+ * A link of an answer to a document, checked on this machine against the text of the document (D-662), in the order of
+ * the text. `verified`: the quote is on the page of the link; `moved`: it is on `foundPage`; `not-found`: it is nowhere in
+ * the document; `unquoted`: no quote, or one too short to prove anything; `unavailable`: the text cannot be read, or the
+ * document is not one of the sources.
+ */
+export const chatCitationSchema = z.object({
+  docId: documentIdSchema,
+  page: z.number().int().positive().nullable(),
+  quote: z.string().max(2000).nullable(),
+  status: z.enum(['verified', 'moved', 'not-found', 'unquoted', 'unavailable']),
+  foundPage: z.number().int().positive().optional(),
+});
+
 export const chatTurnSchema = z.object({
   id: z.string().max(100),
   role: z.enum(['user', 'assistant']),
@@ -38,6 +64,10 @@ export const chatTurnSchema = z.object({
   cards: z.array(chatCardSchema).default([]),
   /** Documents given as context with a user turn (the selection). */
   contextDocIds: z.array(documentIdSchema).default([]),
+  /** Sources in force for a user turn; absent: the whole library. */
+  scope: chatScopeSchema.optional(),
+  /** Checked links of an answer; absent on answers written before D-662. */
+  citations: z.array(chatCitationSchema).max(AI_LIMITS.citations).optional(),
   usage: chatUsageSchema.optional(),
   /** The turn ended with an error or was cancelled. */
   error: z.object({ code: z.string(), message: z.string() }).optional(),
@@ -76,6 +106,8 @@ export const chatChannels = defineChannels('chat', {
       /** Page the user is reading, when the chat is opened from the reader. */
       contextPage: z.number().int().positive().max(STUDY_LIMITS.pageMax).optional(),
       confirmed: z.boolean().default(false),
+      /** Sources of this turn; absent: the whole library. Refused with INVALID_REQUEST (`details.reason` 'empty-scope') when no document of it may be read. */
+      scope: chatScopeSchema.optional(),
       /**
        * 'search': the advanced search of the search bar (plan §5, "Ricerca a due livelli"): the agent reformulates the
        * request into a few keyword searches of the library, reads pages only when needed, and answers in a few lines
@@ -109,6 +141,8 @@ export const chatEvents = defineEvents('chat', {
       z.object({ type: z.literal('text-delta'), text: z.string() }),
       z.object({ type: z.literal('card'), card: chatCardSchema }),
       z.object({ type: z.literal('usage'), usage: chatUsageSchema }),
+      /** Sent once, after the text and before `done`. */
+      z.object({ type: z.literal('citations'), citations: z.array(chatCitationSchema) }),
       z.object({ type: z.literal('done') }),
       z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
     ]),

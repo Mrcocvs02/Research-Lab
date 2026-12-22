@@ -60,6 +60,10 @@ export const AI_LIMITS = {
   message: 20_000,
   /** Documents given to the chat as context (the selection). */
   contextDocs: 50,
+  /** Documents of an explicit set of sources of a conversation (D-661). */
+  scopeDocs: 500,
+  /** Links of one answer that are checked against the documents. */
+  citations: 100,
   /** Documents of one preview or one bulk job. */
   jobDocs: 5_000,
   /** Characters of a conversation title. */

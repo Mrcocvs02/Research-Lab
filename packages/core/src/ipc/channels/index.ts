@@ -86,7 +86,7 @@ export type { PrismaCounts, PrismaState } from './bib.js';
 export { LITERATURE_KEYS, LITERATURE_MAX_DOCS, TEMPLATE_LIMITS, type LiteratureKey, type LiteratureNote } from './literature.js';
 export { thumbItemSchema } from './thumbs.js';
 export { aiAccountSchema, aiAuthSchema, aiPreviewSchema, aiSendViewSchema, aiStatusSchema, type AiAccount, type AiTokenUsage, aiTokenUsageSchema } from './ai.js';
-export { chatCardSchema, chatConversationSummarySchema, chatTurnSchema, chatUsageSchema } from './chat.js';
+export { chatCardSchema, chatCitationSchema, chatScopeSchema, chatConversationSummarySchema, chatTurnSchema, chatUsageSchema } from './chat.js';
 export { aiJobFieldSchema, aiJobRequestSchema, aiJobStatusSchema, type AiJobField, type AiJobStatus } from './jobs.js';
 export { reviewFieldSchema, reviewItemSchema, type ReviewField, type ReviewItem } from './review.js';
 export { inboxItemSchema, inboxMetadataSchema, type InboxItem, type InboxMetadata } from './inbox.js';

@@ -1,4 +1,4 @@
-import { AI_LIMITS, citedLinks, foldQuoteText, locateQuote, quoteCaution, quoteContext, quoteIsUsable, withoutFirstLine, type CitedLink, type FoldedText } from '@rl/core';
+import { AI_LIMITS, citedLinks, foldQuoteText, locateQuote, quoteCaution, quoteContext, quoteIsUsable, joinedPages, type CitedLink, type FoldedText } from '@rl/core';
 import type { ChatTurn } from './chat-store.js';
 
 export type ChatCitation = NonNullable<ChatTurn['citations']>[number];
@@ -21,21 +21,21 @@ interface Found {
 function searcher(doc: DocText) {
   const text = new Map(doc.pages.map((p) => [p.page, p.text]));
   const cache = new Map<string, FoldedText>();
-  const fold = async (key: string, raw: () => string): Promise<FoldedText> => {
+  const fold = async (key: string, raw: string): Promise<FoldedText> => {
     let folded = cache.get(key);
     if (!folded) {
       await breathe(); // a long book must not hold the main process
-      cache.set(key, (folded = foldQuoteText(raw())));
+      cache.set(key, (folded = foldQuoteText(raw)));
     }
     return folded;
   };
-  /** The quote on page `n`, or with `pair` across pages `n` and `n + 1`, the running head of the second set aside or not. */
+  /** The quote on page `n`, or with `pair` across pages `n` and `n + 1`, the page number and running head between them set aside or not. */
   const on = async (n: number, quote: string, pair = false): Promise<Found | null> => {
     const a = text.get(n);
     const b = pair ? text.get(n + 1) : '';
     if (a === undefined || b === undefined) return null;
-    for (const headless of pair ? [false, true] : [false]) {
-      const hay = await fold(`${n}${pair ? (headless ? '-' : '+') : ''}`, () => (pair ? `${a}\n${headless ? withoutFirstLine(b) : b}` : a));
+    for (const [way, raw] of (pair ? joinedPages([a, b]) : [a]).entries()) {
+      const hay = await fold(`${n}${pair ? `+${way}` : ''}`, raw);
       const at = locateQuote(hay, quote);
       if (!at) continue;
       const caution = quoteCaution(hay.raw, at);

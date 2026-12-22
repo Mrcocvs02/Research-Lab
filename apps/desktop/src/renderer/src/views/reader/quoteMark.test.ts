@@ -32,6 +32,21 @@ describe('quote marks', () => {
     expect(measureQuote(pages, 'the gap closes at the critical point of the model', rectsOf)?.map((p) => p.page)).toEqual([3, 4]);
   });
 
+  it('leaves the page number and the running head of a page break out of the mark', () => {
+    const texts = ['the gap closes at the7', 'A headcritical point of the model'];
+    expect(quoteRanges(texts, 'the gap closes at the critical point', [0, 6], [1, 27])).toEqual([
+      { index: 0, start: 0, end: 21 },
+      { index: 1, start: 6, end: 20 },
+    ]);
+    const foot = layer('the gap closes at the', '7');
+    foot.insertBefore(document.createElement('br'), foot.lastChild);
+    const pages = [
+      { page: 3, textLayer: foot, frame },
+      { page: 4, textLayer: layer('critical point of the model'), frame },
+    ];
+    expect(measureQuote(pages, 'the gap closes at the critical point', () => [{ left: 10, top: 20, width: 30, height: 5 }])?.map((p) => p.page)).toEqual([3, 4]);
+  });
+
   it('measures on the page that has the quote, without needing the next one', () => {
     const rectsOf = () => [{ left: 10, top: 20, width: 30, height: 5 }];
     const pages = [

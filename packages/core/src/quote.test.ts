@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citedLinks, foldQuoteText, locateQuote, quoteCaution, quoteContext, quoteIsUsable, withoutFirstLine } from './quote.js';
+import { citedLinks, foldQuoteText, locateQuote, quoteCaution, quoteContext, joinedPages, quoteIsUsable, withoutFirstLine, withoutPageNumber } from './quote.js';
 
 const find = (raw: string, q: string) => locateQuote(foldQuoteText(raw), q)?.map((r) => raw.slice(r.start, r.end)) ?? null;
 
@@ -66,6 +66,30 @@ describe('quotes: the cases of the adversarial review', () => {
     ['in the low-\ntemperature phase of the model', 'in the low-temperature phase of the model'],
     ['the Ising variables \u03c3\nz\ni = \u00b11 so that', 'the Ising variables \u03c3^z_i = \u00b11 so that'],
   ])('%s contains "%s"', (page, quote) => expect(found(page, quote)).toBe(true));
+
+  it.each([
+    ['the coupling \u03bb = 0.5 and the width \u03c3 of the kernel', 'the coupling $\\lambda = 0.5$ and the width $\\sigma$'],
+    ['for \u03d5 \u2264 \u03c0 the energy E \u223c L\u00b7\u2206 stays small', 'for $\\varphi \\leq \\pi$ the energy $E \\sim L \\cdot \\Delta$ stays'],
+    ['the effective width \u03b3eff of the resonance is', 'the effective width $\\gamma_{\\mathrm{eff}}$ of the resonance'],
+    ['we sum \u2211i \u03b1i over all sites', 'we sum $\\sum_i \\alpha_i$ over all sites'],
+  ])('reads the LaTeX of a quote: %s', (page, quote) => expect(found(page, quote)).toBe(true));
+
+  it('does not take one LaTeX symbol for another, or for its name', () => {
+    expect(found('the coupling \u03bc = 0.5 of the model', 'the coupling $\\lambda = 0.5$ of the model')).toBe(false);
+    expect(found('the ratio a \u2265 b of the model holds', 'the ratio $a \\leq b$ of the model')).toBe(false);
+    expect(found('the ratio a = b of the model holds', 'the ratio $a \\neq b$ of the model')).toBe(false);
+    expect(found('the coupling \u03bb of the model', 'the coupling lambda of the model')).toBe(false);
+    expect(found('the coupling of the model is', 'the coupling \\constructor of the model')).toBe(false);
+  });
+
+  it('sets aside only a page number at the foot of a page', () => {
+    expect(withoutPageNumber('the rest\n - 12 -\n')).toBe(`the rest\n${' '.repeat(8)}`);
+    for (const same of ['the rest\nin 12', '12', 'x = 1\n0.5', 'no line break 12']) expect(withoutPageNumber(same)).toBe(same);
+    const across = (pages: string[], quote: string) => joinedPages(pages).some((x) => locateQuote(foldQuoteText(x), quote) !== null);
+    expect(across(['the spins are deco-\n12', `A running head of ${'some '.repeat(8)}length\nherent at late times`], 'the spins are decoherent at late times')).toBe(true);
+    expect(across(['the chain has a length of\n12', 'sites and open ends'], 'the chain has a length of 12 sites')).toBe(true);
+    expect(across(['the chain is long\nand open', 'at both of its ends'], 'the chain is long at both')).toBe(false);
+  });
 
   it('keeps the parts of an omission close, and warns about a negation it leaves out', () => {
     expect(found(`Model A fails completely here. ${'filler text '.repeat(500)} Model B reproduces all the measured data.`, 'Model A fails completely \u2026 reproduces all the measured data')).toBe(false);

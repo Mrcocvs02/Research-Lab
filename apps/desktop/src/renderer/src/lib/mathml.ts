@@ -4,6 +4,8 @@
  * caller turns it into elements (or into a string with `mathToString`). A formula it does not understand (an unknown command,
  * unbalanced braces, too long or too deep) gives `null`, and the caller shows the source as it is.
  */
+import { LATEX_LETTERS as GREEK_T, LATEX_OPERATORS as OPS_T, latexTable as table } from '@rl/core';
+
 export interface MNode {
   t: string;
   a?: Record<string, string>;
@@ -21,14 +23,6 @@ const mi = (s: string) => el('mi', s);
 const mo = (s: string, a?: Record<string, string>) => el('mo', s, a);
 const row = (c: MNode[]) => (c.length === 1 ? c[0]! : el('mrow', c));
 
-const GREEK = 'alpha α beta β gamma γ delta δ epsilon ϵ varepsilon ε zeta ζ eta η theta θ vartheta ϑ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π varpi ϖ rho ρ varrho ϱ sigma σ varsigma ς tau τ upsilon υ phi ϕ varphi φ chi χ psi ψ omega ω Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω infty ∞ partial ∂ nabla ∇ hbar ℏ ell ℓ Re ℜ Im ℑ aleph ℵ emptyset ∅ varnothing ∅ angle ∠ top ⊤ bot ⊥ forall ∀ exists ∃ neg ¬ prime ′';
-const OPS = 'cdot ⋅ times × div ÷ pm ± mp ∓ leq ≤ le ≤ geq ≥ ge ≥ neq ≠ ne ≠ approx ≈ equiv ≡ sim ∼ simeq ≃ cong ≅ propto ∝ to → rightarrow → leftarrow ← Rightarrow ⇒ Leftarrow ⇐ leftrightarrow ↔ Leftrightarrow ⇔ mapsto ↦ implies ⟹ iff ⟺ in ∈ notin ∉ ni ∋ subset ⊂ subseteq ⊆ supset ⊃ supseteq ⊇ cup ∪ cap ∩ setminus ∖ ldots … dots … cdots ⋯ vdots ⋮ ll ≪ gg ≫ perp ⊥ parallel ∥ circ ∘ bullet ∙ otimes ⊗ oplus ⊕ star ⋆ ast ∗ wedge ∧ land ∧ vee ∨ lor ∨ vdash ⊢ langle ⟨ rangle ⟩ lbrace { rbrace } lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ lvert | rvert | mid ∣ colon : uparrow ↑ downarrow ↓ prec ≺ succ ≻ nabla ∇';
-const table = (s: string): Map<string, string> => {
-  const w = s.split(' ');
-  return new Map(Array.from({ length: w.length / 2 }, (_, i) => [w[2 * i]!, w[2 * i + 1]!]));
-};
-const GREEK_T = table(GREEK);
-const OPS_T = table(OPS);
 /** Operators that take limits above and below in display style. */
 const LIMITS = table('sum ∑ prod ∏ coprod ∐ bigcup ⋃ bigcap ⋂ bigoplus ⨁ bigotimes ⨂');
 const NAMED_LIMITS = new Set('lim limsup liminf max min sup inf det gcd Pr arg'.split(' '));

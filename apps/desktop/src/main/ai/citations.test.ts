@@ -46,6 +46,12 @@ describe('checkCitations: context, caution, running heads, abort', () => {
     expect(out.context).toContain('We do not believe');
   });
 
+  it('passes a quote over the page number at the foot of the page', async () => {
+    const doc: DocText = { truncated: false, pages: [{ page: 3, text: 'We see that the gap closes at the\n3' }, { page: 4, text: 'critical point of the model.' }] };
+    expect(await one(link('the gap closes at the critical point of the model', 3), async () => doc)).toMatchObject({ status: 'verified', page: 3 });
+    expect(await one(link('the gap opens at the critical point of the model', 3), async () => doc)).toMatchObject({ status: 'not-found' });
+  });
+
   it('stops at once when aborted, even while a document is being read', async () => {
     const stop = new AbortController();
     const running = checkCitations(link('glacier retreats by twelve metres', 1), () => new Promise(() => {}), stop.signal);

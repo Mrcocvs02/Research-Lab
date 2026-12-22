@@ -1,3 +1,5 @@
+import { LATEX_LETTERS, LATEX_OPERATORS, latexTable } from './latex-symbols.js';
+
 /**
  * Quotes of a document: the same comparison wherever a quote is checked (the main process, on the extracted text) and
  * wherever it is shown (the reader, on the text layer), so a quote that is verified is also a quote that can be found.
@@ -14,10 +16,18 @@ const SUPERSCRIPT = /[\u00b2\u00b3\u00b9\u2070\u2074-\u2079]/;
 const REFERENCE = /^\[\s*\d{1,3}(?:\s*[,\u2013-]\s*\d{1,3})*\s*\]/;
 /** What LaTeX adds around the same symbols. */
 const LATEX = /[_^${}\\]/;
+const COMMAND = /^\\(?:([A-Za-z]+)|[,:;! ])/;
+/** Commands that only say how their argument looks. */
+const STYLE = new Set(['text', 'textrm', 'textit', 'textbf', 'mathrm', 'mathbf', 'mathit', 'mathsf', 'mathcal', 'mathbb', 'boldsymbol', 'bm', 'operatorname', 'left', 'right', 'quad', 'qquad']);
+const BIG = /* @__PURE__ */ latexTable('sum \u2211 prod \u220f int \u222b sqrt \u221a');
+const symbolOf = (name: string): string | undefined => LATEX_LETTERS.get(name) ?? LATEX_OPERATORS.get(name) ?? BIG.get(name);
+/** Signs with two code points in use for the same thing. */
+const TWINS: Record<string, string> = { '\u22c5': '\u00b7', '\u2219': '\u00b7', '\u223c': '~', '\u2223': '|', '\u2206': '\u03b4', '\u2217': '*', '\u3008': '\u27e8', '\u3009': '\u27e9' };
 /** Folded characters that an omission (`...`) may skip at most. */
 const MAX_OMITTED = 300;
 /** A first line of a page up to this length may be a running head or a page number. */
 const MAX_HEAD = 80;
+const PAGE_NUMBER = /^[ \t]*(?:[-\u2013\u2014][ \t]*)?\d{1,4}(?:[ \t]*[-\u2013\u2014])?[ \t]*$/;
 const MAX_CONTEXT = 400;
 const NEGATION = /(?<![\p{L}\p{M}])(?:not|no|never|without|cannot|neither|nor|fail(?:s|ed)?\s+to|non|né|mai|senza)(?![\p{L}\p{M}-])|n['\u2019]t(?!\p{L})/iu;
 const SENTENCE_END = /[.!?](?:\[[^\]\n]{0,20}\]|\d{1,3})?(?=\s|$)|\n[ \t]*\n/g;
@@ -34,16 +44,23 @@ export interface FoldedText {
 /**
  * The text as it is compared: no spaces, compatibility forms unfolded (ligatures), no accents, lower case, one form of
  * quotation marks. A hyphen inside a word goes (it comes and goes with the line breaks); any other dash stays, as `-`,
- * because it may be a minus sign. Reference marks and the characters of LaTeX markup go; the slash of a negated sign
+ * because it may be a minus sign. A LaTeX command of one character is that character (`\lambda`), reference marks and the rest of the markup go; the slash of a negated sign
  * (≠, ∉) stays.
  */
 export function foldQuoteText(raw: string): FoldedText {
   let text = '';
   const map: number[] = [];
   for (let i = 0; i < raw.length; ) {
-    const ch = String.fromCodePoint(raw.codePointAt(i)!);
+    let ch = String.fromCodePoint(raw.codePointAt(i)!);
     const at = i;
     i += ch.length;
+    const command = ch === '\\' ? COMMAND.exec(raw.slice(at, at + 24)) : null;
+    if (command) {
+      const symbol = command[1] === undefined ? undefined : symbolOf(command[1]);
+      if (symbol !== undefined || command[1] === undefined || STYLE.has(command[1])) i = at + command[0].length;
+      if (symbol === undefined) continue;
+      ch = symbol;
+    }
     if (ch === '\u00ad' || /\s/.test(ch) || LATEX.test(ch)) continue;
     if (ch === '[') {
       const mark = REFERENCE.exec(raw.slice(at, at + 40));
@@ -53,7 +70,7 @@ export function foldQuoteText(raw: string): FoldedText {
       }
     }
     if (HYPHEN.test(ch)) {
-      const next = /^\s*(.)/su.exec(raw.slice(i, i + 40))?.[1] ?? '';
+      const next = /^\s*(.)/su.exec(raw.slice(i, i + 200))?.[1] ?? '';
       if (at > 0 && LETTER.test(raw[at - 1]!) && LETTER.test(next)) continue;
       text += '-';
       map.push(at);
@@ -65,7 +82,8 @@ export function foldQuoteText(raw: string): FoldedText {
       .replace(/\u2212/g, '-')
       .replace(/[\u2018\u2019\u201a\u2032]/g, "'")
       .replace(/[\u201c\u201d\u201e\u00ab\u00bb]/g, '"')
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/[\u22c5\u2219\u223c\u2223\u2206\u2217\u3008\u3009]/g, (c) => TWINS[c]!);
     for (let k = 0; k < folded.length; k++) {
       text += folded[k];
       map.push(at);
@@ -179,6 +197,24 @@ export function locateQuote(hay: FoldedText, quote: string, loose = false): Arra
 /** The text of a page with its first line blanked (same offsets), when short enough to be a running head or a page number. */
 export function withoutFirstLine(text: string, length = text.indexOf('\n')): string {
   return length > 0 && length <= MAX_HEAD ? ' '.repeat(length) + text.slice(length) : text;
+}
+
+/** The text of a page with its last line blanked (same offsets), when it is only a page number. */
+export function withoutPageNumber(text: string, length?: number): string {
+  const end = text.trimEnd().length;
+  const start = length === undefined ? text.lastIndexOf('\n', end - 1) + 1 : text.length - length;
+  return start > 0 && PAGE_NUMBER.test(text.slice(start, end)) ? text.slice(0, start) + ' '.repeat(text.length - start) : text;
+}
+
+/**
+ * The text of consecutive pages as one, ways to read it in order of trust: as it is, without the page numbers at the foot,
+ * without the running heads too. Same offsets in all of them. `heads` and `feet` are the lengths of the first and last
+ * lines, for texts without line breaks.
+ */
+export function joinedPages(pages: readonly string[], heads: readonly number[] = [], feet: readonly number[] = []): string[] {
+  const footless = pages.map((x, i) => (i === pages.length - 1 ? x : withoutPageNumber(x, feet[i])));
+  const headless = footless.map((x, i) => (i === 0 ? x : withoutFirstLine(x, heads[i])));
+  return [...new Set([pages, footless, headless].map((p) => p.join('\n')))];
 }
 
 /** Where the sentence that holds offset `at` starts, and where it ends. */

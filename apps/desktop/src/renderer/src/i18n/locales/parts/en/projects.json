@@ -80,7 +80,9 @@
       }
     },
     "nameTaken": "A project called “{{name}}” already exists. Choose another name.",
-    "nameTakenArchived": "An archived project is already called “{{name}}”: restore it from “Show archived” or choose another name."
+    "nameTakenArchived": "An archived project is already called “{{name}}”: restore it from “Show archived” or choose another name.",
+    "askSources": "Ask these sources",
+    "askNoDocs": "The project has no documents yet."
   },
   "notes": {
     "label": "Notes (Markdown)"

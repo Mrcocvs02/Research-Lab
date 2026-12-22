@@ -298,3 +298,48 @@
   padding: 0;
   border-radius: 50%;
 }
+.chat-sources {
+  display: flex;
+  min-width: 0;
+}
+.chat-sources__chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-sources__chip .rl-btn {
+  max-width: 100%;
+  border-radius: var(--r-pill);
+}
+.chat-sources__list {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.chat-sources__list ul {
+  margin: 0;
+}
+.chat-sources__list [aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.chat-sources__heading {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.lab-chip[data-citation='not-found'] {
+  border-style: dashed;
+  border-color: var(--warn);
+}
+.lab-chip__state {
+  margin-left: var(--space-1);
+  font-weight: 600;
+}
+.chat-citations {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: var(--space-2);
+}
+.chat-citations p {
+  margin: var(--space-1) 0 0;
+}

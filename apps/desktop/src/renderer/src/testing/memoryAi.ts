@@ -25,6 +25,8 @@ export interface FakeTurn {
   reasoning?: string;
   cards: unknown[];
   contextDocIds: string[];
+  scope?: unknown;
+  citations?: unknown[];
   usage?: { inputTokens: number; outputTokens: number; usd: number | null };
   error?: { code: string; message: string };
 }
@@ -41,6 +43,7 @@ export type StreamEvent =
   | { type: 'text-delta'; text: string }
   | { type: 'card'; card: { id: string; name: string; status: 'running' | 'done' | 'failed'; summary: string; docIds: string[] } }
   | { type: 'usage'; usage: { inputTokens: number; outputTokens: number; usd: number | null } }
+  | { type: 'citations'; citations: unknown[] }
   | { type: 'done' }
   | { type: 'error'; code: string; message: string };
 
@@ -124,6 +127,7 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       if (ev.type === 'text-delta') t.text += ev.text;
       else if (ev.type === 'card') t.cards.push(ev.card);
       else if (ev.type === 'usage') t.usage = ev.usage;
+      else if (ev.type === 'citations') t.citations = ev.citations;
       else if (ev.type === 'error') t.error = { code: ev.code, message: ev.message };
     }
   };
@@ -198,7 +202,7 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       const turnId = `turn-${n}`;
       const at = new Date(Date.UTC(2026, 10, 16, 10, n)).toISOString();
       const conv: FakeConversation = state.conversations.get(conversationId) ?? { id: conversationId, title: p.mode === 'search' ? `Search: ${String(p.text).slice(0, 53)}` : String(p.text).slice(0, 60), mode: p.mode === 'search' ? 'search' : 'chat', updatedAt: at, turns: [] };
-      conv.turns.push({ id: `user-${n}`, role: 'user', text: p.text, at, cards: [], contextDocIds: p.contextDocIds ?? [] });
+      conv.turns.push({ id: `user-${n}`, role: 'user', text: p.text, at, cards: [], contextDocIds: p.contextDocIds ?? [], ...(p.scope ? { scope: p.scope } : {}) });
       conv.turns.push({ id: turnId, role: 'assistant', text: '', at, model: p.model, reasoning: p.reasoning, cards: [], contextDocIds: [] });
       conv.updatedAt = at;
       state.conversations.set(conversationId, conv);

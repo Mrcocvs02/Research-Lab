@@ -1,3 +1,4 @@
+import type { Channels, ResponseOf } from '@rl/core';
 import { openTagManager } from './libraryIntent';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShortcut } from './keymap';
@@ -26,6 +27,8 @@ export interface SearchRequest {
   reasoning: Reasoning;
   nonce: number;
 }
+/** The sources of a conversation (D-661). */
+type Scope = NonNullable<ResponseOf<Channels, 'chat:get'>['turns'][number]['scope']>;
 export interface Navigation {
   /** `inbox` (new files) and `network` are the old names of `review` (files tab) and `map`, still accepted. */
   to: 'settings' | 'project' | 'inbox' | 'review' | 'library' | 'projects' | 'network' | 'map' | 'discover' | 'newLibrary';
@@ -74,6 +77,10 @@ interface AiUiValue {
   searchRequest: SearchRequest | null;
   startSearch(req: Omit<SearchRequest, 'nonce'>): void;
   takeSearch(nonce: number): void;
+  /** "Ask these sources": opens the chat on a new conversation limited to them; the panel takes it once. */
+  sourcesRequest: { scope: Scope; nonce: number } | null;
+  askSources(scope: Scope): void;
+  takeSources(nonce: number): void;
   navigation: Navigation | null;
   openProject(id: string): void;
   openSettings(): void;
@@ -111,6 +118,9 @@ const NONE: AiUiValue = {
   searchRequest: null,
   startSearch() {},
   takeSearch() {},
+  sourcesRequest: null,
+  askSources() {},
+  takeSources() {},
   navigation: null,
   openProject() {},
   openSettings() {},
@@ -139,6 +149,7 @@ export function AiUiProvider({ children }: { children: ReactNode }) {
   const [reader, setReader] = useState<ReaderContext | null>(null);
   const [prefill, setPrefill] = useState<AiUiValue['prefill']>(null);
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null);
+  const [sourcesRequest, setSourcesRequest] = useState<AiUiValue['sourcesRequest']>(null);
   const [navigation, setNavigation] = useState<Navigation | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
   const [guide, setGuide] = useState<GuideKind | null>(null);
@@ -159,6 +170,14 @@ export function AiUiProvider({ children }: { children: ReactNode }) {
     [setChatOpen],
   );
   const takeSearch = useCallback((nonce: number) => setSearchRequest((cur) => (cur?.nonce === nonce ? null : cur)), []);
+  const askSources = useCallback(
+    (scope: Scope) => {
+      setSourcesRequest((cur) => ({ scope, nonce: (cur?.nonce ?? 0) + 1 }));
+      setChatOpen(true);
+    },
+    [setChatOpen],
+  );
+  const takeSources = useCallback((nonce: number) => setSourcesRequest((cur) => (cur?.nonce === nonce ? null : cur)), []);
   const openProject = useCallback((id: string) => setNavigation((cur) => ({ to: 'project', projectId: id, nonce: (cur?.nonce ?? 0) + 1 })), []);
   const openSettings = useCallback(() => setNavigation((cur) => ({ to: 'settings', nonce: (cur?.nonce ?? 0) + 1 })), []);
 
@@ -181,8 +200,8 @@ export function AiUiProvider({ children }: { children: ReactNode }) {
   useShortcut('shortcuts.show', () => openGuide('shortcuts'), { inModal: true });
 
   const value = useMemo(
-    () => ({ chatOpen, setChatOpen, paletteOpen, setPaletteOpen, selection, publishSelection, chatBusy, setChatBusy, reader, publishReader, prefill, fillPrompt, searchRequest, startSearch, takeSearch, navigation, openProject, openSettings, openInbox, openReview, goTo, activityOpen, setActivityOpen, guide, openGuide, closeGuide, exportInit, openExport, closeExport }),
-    [chatOpen, setChatOpen, paletteOpen, selection, publishSelection, chatBusy, reader, publishReader, prefill, fillPrompt, searchRequest, startSearch, takeSearch, navigation, openProject, openSettings, openInbox, openReview, goTo, activityOpen, setActivityOpen, guide, openGuide, closeGuide, exportInit, openExport, closeExport],
+    () => ({ chatOpen, setChatOpen, paletteOpen, setPaletteOpen, selection, publishSelection, chatBusy, setChatBusy, reader, publishReader, prefill, fillPrompt, searchRequest, startSearch, takeSearch, sourcesRequest, askSources, takeSources, navigation, openProject, openSettings, openInbox, openReview, goTo, activityOpen, setActivityOpen, guide, openGuide, closeGuide, exportInit, openExport, closeExport }),
+    [chatOpen, setChatOpen, paletteOpen, selection, publishSelection, chatBusy, reader, publishReader, prefill, fillPrompt, searchRequest, startSearch, takeSearch, sourcesRequest, askSources, takeSources, navigation, openProject, openSettings, openInbox, openReview, goTo, activityOpen, setActivityOpen, guide, openGuide, closeGuide, exportInit, openExport, closeExport],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

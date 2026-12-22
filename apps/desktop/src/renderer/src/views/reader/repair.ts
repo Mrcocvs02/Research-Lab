@@ -77,19 +77,8 @@ interface Box {
   height: number;
 }
 
-/**
- * Measures the quote on the text layer of one page, like a selection of that text would be measured when an annotation is
- * created (`pieceFrom`). `rectsOf` is the DOM measurement (replaced in tests, where there is no layout).
- */
-export function locateInTextLayer(
-  textLayer: Element,
-  page: number,
-  frame: Box,
-  quote: string,
-  savedCenter: number,
-  line: number,
-  rectsOf: (range: Range) => Iterable<Box> = (r) => r.getClientRects(),
-): Located {
+/** The text of a text layer, and the DOM range of `[start, end)` offsets in it. */
+export function textOfLayer(textLayer: Element): { raw: string; rangeOf(start: number, end: number): Range | null } {
   const nodes: Text[] = [];
   const starts: number[] = [];
   let raw = '';
@@ -106,14 +95,38 @@ export function locateInTextLayer(
     }
     return null;
   };
+  return {
+    raw,
+    rangeOf(start, end) {
+      const a = at(start, false);
+      const b = at(end, true);
+      if (!a || !b) return null;
+      const range = document.createRange();
+      range.setStart(a[0], a[1]);
+      range.setEnd(b[0], b[1]);
+      return range;
+    },
+  };
+}
+
+/**
+ * Measures the quote on the text layer of one page, like a selection of that text would be measured when an annotation is
+ * created (`pieceFrom`). `rectsOf` is the DOM measurement (replaced in tests, where there is no layout).
+ */
+export function locateInTextLayer(
+  textLayer: Element,
+  page: number,
+  frame: Box,
+  quote: string,
+  savedCenter: number,
+  line: number,
+  rectsOf: (range: Range) => Iterable<Box> = (r) => r.getClientRects(),
+): Located {
+  const { raw, rangeOf } = textOfLayer(textLayer);
   const measured: Array<{ rects: Rect[]; text: string }> = [];
   for (const occ of findQuote(raw, quote)) {
-    const a = at(occ.start, false);
-    const b = at(occ.end, true);
-    if (!a || !b) continue;
-    const range = document.createRange();
-    range.setStart(a[0], a[1]);
-    range.setEnd(b[0], b[1]);
+    const range = rangeOf(occ.start, occ.end);
+    if (!range) continue;
     const piece = pieceFrom(page, rectsOf(range), frame, range.toString());
     if (piece) measured.push({ rects: piece.rects, text: piece.text });
   }

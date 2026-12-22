@@ -313,6 +313,10 @@
       "askTitle": "Preparare la guida?",
       "askBody": "Il testo di questo documento (≈ {{tokens}} token) viene inviato una sola volta a Claude, il modello piccolo, per scegliere i passaggi da leggere per primi. Non si invia altro.",
       "go": "Prepara"
+    },
+    "quote": {
+      "missing": "Il passaggio citato non si trova nel testo di questa pagina.",
+      "marked": "Passaggio citato evidenziato. Esc per togliere."
     }
   }
 }

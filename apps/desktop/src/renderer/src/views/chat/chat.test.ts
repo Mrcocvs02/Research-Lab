@@ -58,6 +58,8 @@ interface Opts {
   palette?: boolean;
   tweak?(ai: ReturnType<typeof memoryAi>): void;
   commands?: Array<{ id: string; label: string; prompt: string }>;
+  handlers?: Record<string, (p: any) => unknown>;
+  extra?: ReactElement;
 }
 function setup(o: Opts = {}) {
   const ai = memoryAi({ docs: DOCS, ...(o.commands ? { commands: o.commands } : {}), config: { aiEnabledFolders: o.folders ?? ['alpha'] } });
@@ -68,9 +70,11 @@ function setup(o: Opts = {}) {
     ...ai.handlers,
     'documents:get': (p: any) => ({ id: p.docId, title: TITLES[p.docId] ?? null }),
     'projects:get': (p: any) => ({ project: { id: p.id, name: 'My Project' } }),
+    ...o.handlers,
   });
   const kids: ReactElement[] = [createElement(Context, { key: 'c', ...(o.selection ? { selection: o.selection } : {}), ...(o.reader ? { reader: o.reader } : {}) }), createElement(ChatPanel, { key: 'p' }), createElement(Probe, { key: 'q' })];
   if (o.palette) kids.push(createElement(Palette, { key: 'pal', onClose: () => {} }));
+  if (o.extra) kids.push(o.extra);
   render(createElement(AppProvider, null, createElement(ReaderProvider, null, createElement(AiUiProvider, null, ...kids))));
   return ai;
 }
@@ -782,5 +786,93 @@ describe('chat: inline preview after the first confirmation (D-339, D-364)', () 
     expect(coveredBy(c, pv(), 'other')).toBe(false);
     expect(coveredBy(c, pv({ overCap: true }), 'm')).toBe(false);
     expect(coveredBy(null, pv(), 'm')).toBe(false);
+  });
+});
+
+describe('chat: sources and checked quotes', () => {
+  const tree = { rootDirect: 0, total: 2, folders: [{ path: 'alpha', name: 'alpha', parent: null, direct: 1, total: 1 }, { path: 'empty', name: 'empty', parent: null, direct: 0, total: 0 }] };
+  const handlers = {
+    'library:tree': () => tree,
+    'projects:list': () => ({ items: [{ id: 'p1', name: 'My Project', kind: 'project' }] }),
+    'projects:get': () => ({ project: { id: 'p1', name: 'My Project' }, members: [{ docId: D1 }] }),
+    'documents:get': (p: any) => ({ id: p.docId, title: TITLES[p.docId], path: DOCS.find((d) => d.docId === p.docId)!.path }),
+  };
+  const noConfirm = (a: ReturnType<typeof memoryAi>) => void (a.state.confirm = false);
+  const openSources = async () => {
+    fireEvent.click(screen.getByTestId('chat-sources'));
+    await waitFor(() => expect(screen.getAllByTestId('source-option').length).toBeGreaterThan(2));
+    return screen.getAllByTestId('source-option');
+  };
+  const pickSource = async (id: string) => fireEvent.click((await openSources()).find((e) => e.dataset['source'] === id)!);
+
+  it('sends the sources only when they are not the library, leaves outside context out, and restores them', async () => {
+    const ai = setup({ handlers, selection: [D1, D2], folders: ['alpha', 'beta'], tweak: noConfirm });
+    await ready();
+    const offered = (await openSources()).map((e) => e.dataset['source']);
+    expect(offered).toEqual(['library', 'selection', 'p-p1', 'f-alpha']);
+    fireEvent.click(screen.getByTestId('chat-sources'));
+
+    await sendText('all');
+    await waitFor(() => expect(aiTurns()[0]!.textContent).toContain('Hello world'));
+    expect(callsTo('chat:send')[0]).not.toHaveProperty('scope');
+
+    await pickSource('p-p1');
+    await waitFor(() => expect(screen.getByTestId('context-outside').textContent).toContain('1 context document'));
+    await waitFor(() => expect(screen.getAllByTestId('context-chip')).toHaveLength(1));
+    await sendText('only the project');
+    await waitFor(() => expect(callsTo('chat:send')).toHaveLength(2));
+    expect(callsTo('chat:send')[1]).toMatchObject({ scope: { kind: 'project', projectId: 'p1' }, contextDocIds: [D1] });
+    await waitFor(() => expect(screen.getByTestId('turn-scope').textContent).toContain('project My Project'));
+    await waitFor(() => expect(screen.queryByTestId('chat-cancel')).toBeNull());
+
+    await moreItem('chat-new');
+    expect(screen.getByTestId('chat-sources').textContent).toContain('Whole library');
+    await moreItem('chat-history-toggle');
+    fireEvent.click((await screen.findAllByTestId('history-open'))[0]!);
+    await waitFor(() => expect(screen.getByTestId('chat-sources').textContent).toContain('project My Project'));
+    expect(ai.state.sends).toHaveLength(2);
+  });
+
+  it('opens a new conversation on the sources another view asks for', async () => {
+    function Ask() {
+      const ui = useAiUi();
+      return createElement('button', { 'data-testid': 'ask', onClick: () => ui.askSources({ kind: 'project', projectId: 'p1' }) });
+    }
+    setup({ handlers, extra: createElement(Ask, { key: 'ask' }) });
+    await ready();
+    fireEvent.click(screen.getByTestId('ask'));
+    await waitFor(() => expect(screen.getByTestId('chat-sources').textContent).toContain('project My Project'));
+  });
+
+  it('says so when no document of the sources may be read', async () => {
+    setup({ handlers, tweak: (a) => (a.state.sendError = new AppError('INVALID_REQUEST', 'empty', { reason: 'empty-scope' })) });
+    await ready();
+    await pickSource('f-alpha');
+    await sendText('hi');
+    await waitFor(() => expect(screen.getByTestId('chat-banner').dataset['kind']).toBe('emptyScope'));
+    expect(input().value).toBe('hi');
+  });
+
+  it('marks each quoted link with its state and opens the reader on the found page', async () => {
+    const link = (p: number) => `«a quoted passage number ${p}» [p. ${p}](lab://doc/${D1}?page=${p})`;
+    const cite = (page: number, status: string, extra = {}) => ({ docId: D1, page, quote: `a quoted passage number ${page}`, status, ...extra });
+    setup({
+      tweak: (a) =>
+        (a.state.script = () => [
+          { type: 'text-delta', text: `${link(1)} and ${link(7)} and ${link(3)}` },
+          { type: 'citations', citations: [cite(1, 'verified'), cite(7, 'moved', { foundPage: 9 }), cite(3, 'not-found')] },
+          { type: 'done' },
+        ]),
+    });
+    await ready();
+    await sendText('quotes');
+    await waitFor(() => expect(screen.getByTestId('turn-citations').querySelector('summary')!.textContent).toBe('2 quotes verified, 1 not found in the text'));
+    const chips = within(aiTurns()[0]!).getAllByTestId('lab-chip');
+    expect(chips.map((c) => c.dataset['citation'])).toEqual(['verified', 'moved', 'not-found']);
+    expect(chips[0]!.textContent).toContain('quote verified');
+    expect(chips[1]!.textContent).toContain('p. 9, not p. 7');
+    expect(chips[2]!.textContent).toContain('not found');
+    fireEvent.click(chips[1]!);
+    await waitFor(() => expect(probe().reader).toMatchObject({ docId: D1, page: 9 }));
   });
 });

@@ -223,7 +223,7 @@ export function ProjectDetailView({ id }: { id: string }) {
   const { t } = useTranslation();
   const { invalidate } = useLibraryEvents();
   const { info, reportError } = useNotify();
-  const { openExport } = useAiUi();
+  const { openExport, askSources } = useAiUi();
   const bib = useBibStatus(id);
   const [linking, setLinking] = useState(false);
   const nav = useNav();
@@ -408,6 +408,9 @@ export function ProjectDetailView({ id }: { id: string }) {
         }
       >
         {addButton('primary', 'project-add-docs')}
+        <Button size="sm" disabled={detail.members.length === 0} disabledReason={t('projects.askNoDocs')} onClick={() => askSources({ kind: 'project', projectId: id })} data-testid="project-ask">
+          {t('projects.askSources')}
+        </Button>
         <ProjectMoreMenu archived={archived} testId="project-more" label={t('projects.more')} onExport={() => openExport({ projectId: id, name: p.name })} onRename={() => setRenaming(true)} onReport={() => setDialog({ kind: 'report' })} reportDisabled={hasOutline ? undefined : t('schema.report.needOutline')} onCite={() => setDialog({ kind: 'cite' })} onToggleArchive={() => void toggleArchive()} onLinkBib={() => setLinking(true)} onPrisma={() => setDialog({ kind: 'prisma' })} bibTitle={bib?.linked ? t('projects.bib.linkedTo', { file: bib.file, time: new Date(bib.at ?? 0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : undefined} />
       </ViewHead>
       <BibBanner projectId={id} status={bib} />

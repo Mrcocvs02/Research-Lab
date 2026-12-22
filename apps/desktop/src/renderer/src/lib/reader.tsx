@@ -10,6 +10,8 @@ export interface ReaderTarget {
   panel?: ReaderPanel;
   /** A second paper read side by side with `docId` (feature 3); when set, the reader is the split one. */
   beside?: string;
+  /** A quoted passage to mark on the page until the next click or Escape (never saved). */
+  quote?: string;
   /** Changes at every request, so that asking for the same page again scrolls there again. */
   nonce: number;
 }
@@ -20,7 +22,7 @@ export type ReaderPanel = 'annotations' | 'pageNote' | 'fileNote' | 'notes' | 'l
 interface ReaderValue {
   target: ReaderTarget | null;
   /** Opens the in-app reader on a document (a PDF), optionally at a page. Any view can call it; phase 4 links use it too. */
-  openReader(docId: string, page?: number, opts?: { panel?: ReaderPanel; beside?: string }): void;
+  openReader(docId: string, page?: number, opts?: { panel?: ReaderPanel; beside?: string; quote?: string }): void;
   /**
    * Closes the reader after every unsaved note has been saved; if one cannot be saved the reader stays open (the editor
    * shows the error) and nothing typed is lost.
@@ -37,7 +39,7 @@ const Ctx = createContext<ReaderValue>(NONE);
 export function ReaderProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<ReaderTarget | null>(null);
   const openReader = useCallback<ReaderValue['openReader']>((docId, page, opts) => {
-    setTarget((cur) => ({ docId, ...(page !== undefined ? { page } : {}), ...(opts?.panel ? { panel: opts.panel } : {}), ...(opts?.beside && opts.beside !== docId ? { beside: opts.beside } : {}), nonce: (cur?.nonce ?? 0) + 1 }));
+    setTarget((cur) => ({ docId, ...(page !== undefined ? { page } : {}), ...(opts?.panel ? { panel: opts.panel } : {}), ...(opts?.quote ? { quote: opts.quote } : {}), ...(opts?.beside && opts.beside !== docId ? { beside: opts.beside } : {}), nonce: (cur?.nonce ?? 0) + 1 }));
   }, []);
   const { t } = useTranslation();
   const { fail } = useNotify();

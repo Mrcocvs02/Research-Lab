@@ -313,6 +313,10 @@
       "askTitle": "Prepare the guide?",
       "askBody": "The text of this document (≈ {{tokens}} tokens) is sent once to Claude, the small model, to pick the passages worth reading first. Nothing else is sent.",
       "go": "Prepare"
+    },
+    "quote": {
+      "missing": "The quoted passage is not in the text of this page.",
+      "marked": "Quoted passage marked. Esc to remove."
     }
   }
 }

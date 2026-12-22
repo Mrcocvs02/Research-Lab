@@ -3,6 +3,7 @@ import type { Channels, ReasoningLevel, ResponseOf } from '@rl/core';
 import { RlError } from '../../lib/rl-error';
 import { rl } from '../../lib/rl';
 import type { Turn } from './ChatParts';
+import { lastScope, LIBRARY, type ChatScope } from './sources';
 
 export type AiStatus = ResponseOf<Channels, 'ai:status'>;
 export type AiUsage = ResponseOf<Channels, 'ai:usage'>;
@@ -18,6 +19,8 @@ export interface SendRequest {
   contextPage?: number | undefined;
   /** 'search': the advanced search (always a new conversation, no documents). */
   mode?: 'chat' | 'search';
+  /** Sources; absent: the whole library. */
+  scope?: ChatScope | undefined;
 }
 
 /** A message shown above the input when a send did not start (the text stays in the input). */
@@ -29,6 +32,7 @@ export type Banner =
   | { kind: 'noAccess' }
   | { kind: 'offline' }
   | { kind: 'provider' }
+  | { kind: 'emptyScope' }
   | { kind: 'error'; error: unknown }
   | null;
 
@@ -44,6 +48,8 @@ export function applyEvent(turn: Turn, ev: ChatEvent): Turn {
     }
     case 'usage':
       return { ...turn, usage: ev.usage as NonNullable<Turn['usage']> };
+    case 'citations':
+      return { ...turn, citations: ev.citations as NonNullable<Turn['citations']> };
     case 'done':
       return { ...turn, streaming: false };
     case 'error':
@@ -107,6 +113,8 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
   const [usage, setUsage] = useState<AiUsage | null>(null);
   const [history, setHistory] = useState<ConversationSummary[] | null>(null);
   const [historyError, setHistoryError] = useState<unknown>(null);
+  /** The sources of the next question: they belong to the conversation shown. */
+  const [scope, setScope] = useState<ChatScope>(LIBRARY);
   const [confirmed, setConfirmedState] = useState<Confirmed | null>(null);
   const confirmedRef = useRef<Confirmed | null>(null);
   const setConfirmed = useCallback((c: Confirmed | null) => {
@@ -189,7 +197,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
       const n = ++localCounter;
       const at = new Date().toISOString();
       const origin = viewRef.current;
-      const userTurn: Turn = { id: `local-u${n}`, role: 'user', text: req.text, at, cards: [], contextDocIds: req.contextDocIds };
+      const userTurn: Turn = { id: `local-u${n}`, role: 'user', text: req.text, at, cards: [], contextDocIds: req.contextDocIds, ...(req.scope ? { scope: req.scope } : {}) };
       const answer: Turn = { id: `local-a${n}`, role: 'assistant', text: '', at, model: req.model, reasoning: req.reasoning, cards: [], contextDocIds: [], streaming: true };
       setLive({ key: origin.key, convId: origin.convId, turnId: null, user: userTurn, answer, done: false });
       sendingRef.current = true;
@@ -210,6 +218,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
           contextDocIds: req.contextDocIds,
           ...(req.contextPage ? { contextPage: req.contextPage } : {}),
           confirmed,
+          ...(req.scope ? { scope: req.scope } : {}),
         });
         // Still in the view the send started in: that view now is this conversation. Otherwise the stream goes on unseen.
         if (viewRef.current.key === origin.key) setView({ ...viewRef.current, convId: r.conversationId });
@@ -239,6 +248,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
           }
         }
         if (err.code === 'CONFLICT' && err.details?.reason === 'turn-running') setBanner({ kind: 'turnRunning' });
+        else if (err.code === 'INVALID_REQUEST' && err.details?.reason === 'empty-scope') setBanner({ kind: 'emptyScope' });
         else if (err.code === 'AI_BUDGET_EXCEEDED') setBanner({ kind: 'overCap' });
         else if (err.code === 'AI_TOKEN_CAP_REACHED') setBanner({ kind: 'tokenCap', cap: Number(err.details?.tokenCap ?? 0), req });
         else if (err.code === 'AI_PROVIDER_ERROR') {
@@ -280,11 +290,12 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
 
   /** A blank conversation, or the one opened; a turn still being written stays attached to its own conversation. */
   const switchTo = useCallback(
-    (convId: string | null, base: Turn[]) => {
+    (convId: string | null, base: Turn[], sources: ChatScope = LIBRARY) => {
       if (liveRef.current?.done) setLive(null);
       setConfirmed(null);
       setView({ key: ++viewCounter, convId, base });
       setBanner(null);
+      setScope(sources);
     },
     [setConfirmed, setLive, setView],
   );
@@ -343,7 +354,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
         // The turn being written has only its question in the file: the live turn shows both.
         const l = liveRef.current;
         const turns = l && !l.done && l.convId === c.id && c.turns.at(-1)?.role === 'user' ? c.turns.slice(0, -1) : c.turns;
-        switchTo(c.id, turns);
+        switchTo(c.id, turns, lastScope(c.turns));
         return true;
       } catch (e) {
         setHistoryError(e);
@@ -373,7 +384,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
     turns,
     /** A turn is being written for another conversation than the one shown. */
     busyElsewhere: sending && !shown,
-    active, sending, held, banner, confirmed, status, statusError, usage, history, historyError,
+    scope, setScope, active, sending, held, banner, confirmed, status, statusError, usage, history, historyError,
     send, sendSearch, confirmHeld, dismissHeld, cancel, newConversation, loadHistory, openConversation, deleteConversation, refreshMeta,
   };
 }

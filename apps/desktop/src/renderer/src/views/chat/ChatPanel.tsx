@@ -11,11 +11,14 @@ import { useAiUi } from '../../lib/aiUi';
 import { errorMessage } from '../../lib/errors';
 import { rl } from '../../lib/rl';
 import { useApp } from '../../state/app-context';
+import { useChangeVersion } from '../../lib/events';
 import { useCapActions } from '../ai/tokenCap';
 import { safeText } from '../library/safeText';
-import { TurnView } from './ChatParts';
+import { TurnView } from './TurnView';
 import { formatUsd } from './format';
 import { PreviewDialog } from './PreviewDialog';
+import { SourcePicker, useInScope, useScopeName } from './SourcePicker';
+import { scopeKey } from './sources';
 import { useChat, type AiPreview, type Banner, type SendRequest } from './useChat';
 import { useDocTitle } from './useLabels';
 import './chat.css';
@@ -73,7 +76,9 @@ function BannerView({ banner, onSettings, onRetry }: { banner: NonNullable<Banne
   const { t } = useTranslation();
   if (banner.kind === 'tokenCap') return <TokenCapBanner cap={banner.cap} onRetry={() => onRetry(banner.req)} />;
   const text =
-    banner.kind === 'turnRunning'
+    banner.kind === 'emptyScope'
+      ? t('chat.errors.emptyScope')
+      : banner.kind === 'turnRunning'
       ? t('chat.errors.turnRunning')
       : banner.kind === 'overCap'
       ? t('chat.errors.cap')
@@ -147,8 +152,15 @@ export function ChatPanel() {
   const source = useMemo(() => (ui.reader ? [ui.reader.docId] : [...ui.selection]), [ui.reader?.docId, ui.selection]);
   useEffect(() => setRemoved(new Set()), [source]);
   const kept = source.filter((id) => !removed.has(id));
-  const contextDocIds = kept.slice(0, AI_LIMITS.contextDocs);
-  const overLimit = kept.length > AI_LIMITS.contextDocs;
+  // With sources set, only the context that is known to be among them goes with the question.
+  const version = `${useChangeVersion('projects')}.${useChangeVersion('documents')}`;
+  const inside = useInScope(chat.scope, kept, version);
+  const among = kept.filter((id) => inside.has(id));
+  const leftOut = kept.length - among.length;
+  const contextDocIds = among.slice(0, AI_LIMITS.contextDocs);
+  const overLimit = among.length > AI_LIMITS.contextDocs;
+  const scope = chat.scope.kind === 'library' ? undefined : chat.scope;
+  const scopeName = useScopeName(chat.scope);
   const contextPage = ui.reader && contextDocIds.includes(ui.reader.docId) ? ui.reader.page : undefined;
 
   // A command of the palette fills the prompt; it is never sent from here.
@@ -160,6 +172,18 @@ export function ChatPanel() {
     area.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillNonce]);
+
+  // "Ask these sources" of a project: a new conversation on them.
+  const sources = ui.sourcesRequest;
+  useEffect(() => {
+    if (!sources) return;
+    ui.takeSources(sources.nonce);
+    setView('chat');
+    chat.newConversation();
+    chat.setScope(sources.scope);
+    area.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sources?.nonce]);
 
   // The advanced search asked by the dialog of the library runs here, as a new conversation that streams in this panel.
   const search = ui.searchRequest;
@@ -217,7 +241,7 @@ export function ChatPanel() {
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (!canSend) return;
-    void chat.send({ text: input.trim(), model: effectiveModel, reasoning: effectiveReasoning, contextDocIds, contextPage });
+    void chat.send({ text: input.trim(), model: effectiveModel, reasoning: effectiveReasoning, contextDocIds, contextPage, scope });
   };
 
   const monthly = chat.status?.capUsd ?? ai?.usageCap.monthlyUsd ?? null;
@@ -321,8 +345,9 @@ export function ChatPanel() {
             </p>
           ) : (
             <ol className="chat-log" ref={log} aria-live="polite" aria-label={t('chat.conversation')} data-testid="chat-log">
-              {chat.turns.map((turn) => (
-                <TurnView key={turn.id} turn={turn} modelLabel={modelLabel(turn.model)} />
+              {chat.turns.map((turn, i) => (
+                // A question says its sources when they differ from those of the question before it.
+                <TurnView key={turn.id} turn={turn} modelLabel={modelLabel(turn.model)} showScope={turn.role === 'user' && scopeKey(turn.scope) !== scopeKey(chat.turns.slice(0, i).findLast((x) => x.role === 'user')?.scope)} />
               ))}
             </ol>
           )}
@@ -331,10 +356,15 @@ export function ChatPanel() {
 
           {kept.length > 0 && (
             <div className="chat-context" data-testid="chat-context">
-              <p className="hint">{ui.reader ? t('chat.contextReader', { page: ui.reader.page }) : t('chat.context', { count: contextDocIds.length })}</p>
+              {contextDocIds.length > 0 && <p className="hint">{ui.reader ? t('chat.contextReader', { page: ui.reader.page }) : t('chat.context', { count: contextDocIds.length })}</p>}
+              {leftOut > 0 && (
+                <p className="hint warn" role="status" data-testid="context-outside">
+                  {t('chat.sources.leftOut', { count: leftOut, name: scopeName })}
+                </p>
+              )}
               {overLimit && (
                 <p className="hint warn" role="status" data-testid="context-limit">
-                  {t('chat.contextLimit', { limit: AI_LIMITS.contextDocs, count: kept.length })}
+                  {t('chat.contextLimit', { limit: AI_LIMITS.contextDocs, count: among.length })}
                 </p>
               )}
               <ul className="ctx-chips">
@@ -352,6 +382,7 @@ export function ChatPanel() {
           )}
 
           <form className="chat-form" onSubmit={submit}>
+            <SourcePicker value={chat.scope} selection={ui.selection} onPick={chat.setScope} />
             <label htmlFor={ids.text} className="sr-only">
               {t('chat.input')}
             </label>

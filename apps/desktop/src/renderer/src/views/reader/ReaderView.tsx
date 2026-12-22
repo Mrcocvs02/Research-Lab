@@ -279,6 +279,34 @@ export function ReaderView({ target, onClose, split }: Props) {
     }
   }, [target.nonce, target.page, target.panel]);
 
+  // A quoted passage (a link of an answer): marked on its page until a click, Escape or another request. Never saved.
+  const [quoteMark, setQuoteMark] = useState<SelectionPiece[] | null>(null);
+  const quoteCurrent = useRef(0);
+  useEffect(() => {
+    setQuoteMark(null);
+    const viewer = viewerRef.current;
+    const mine = ++quoteCurrent.current;
+    if (!ready || !viewer || !target.quote) return;
+    void viewer.markQuote(target.page ?? 1, target.quote).then((marks) => {
+      if (quoteCurrent.current !== mine) return;
+      if (!marks) return showText(t('reader.quote.missing'), 5000);
+      setQuoteMark(marks);
+      showText(t('reader.quote.marked'), 3000);
+      viewer.goTo(marks[0]!.page, marks[0]!.rects[0]?.y);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, target.nonce]);
+  const dropQuoteMark = () => {
+    quoteCurrent.current++;
+    setQuoteMark(null);
+  };
+  useEffect(() => {
+    if (!quoteMark) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setQuoteMark(null);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [quoteMark]);
+
   // The focus goes back to where it was when the reader closes.
   useEffect(() => {
     const before = document.activeElement;
@@ -664,6 +692,7 @@ export function ReaderView({ target, onClose, split }: Props) {
     return at ? annotationAt(annotationsRef.current, at.page, at.x, at.y) : undefined;
   };
   const onPointerDown = (e: ReactPointerEvent) => {
+    dropQuoteMark();
     if ((e.button !== 0 && e.button !== 5) || (e.target as Element).closest('a')) return;
     const hit = hitAt(e);
     const crop = mref.current.ctx.tool === 'crop' && (e.buttons & 32) === 0;
@@ -935,6 +964,17 @@ export function ReaderView({ target, onClose, split }: Props) {
             <div ref={viewerElRef} className="pdfViewer" />
             <AnnotationLayers layers={layers} annotations={ann.annotations} selectedId={selectedId} staleIds={ann.staleIds} erasing={eraseIds} />
             <CropLayer drag={cropDrag} layers={layers} />
+            {quoteMark?.map((piece, i) => {
+              const layer = layers.get(piece.page);
+              return (
+                layer?.isConnected &&
+                createPortal(
+                  piece.rects.map((r, k) => <div key={k} className="quote-mark" data-testid="quote-mark" style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }} />),
+                  layer,
+                  `quote-${i}`,
+                )
+              );
+            })}
           </div>
           {pending && !explain && (
             <SelectionPopover

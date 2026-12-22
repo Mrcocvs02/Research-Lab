@@ -36,6 +36,42 @@
       "details": "Details"
     },
     "more": "More",
-    "backToChat": "Back to the conversation"
+    "backToChat": "Back to the conversation",
+    "sources": {
+      "chip": "Sources: {{name}}",
+      "title": "Sources of the conversation",
+      "library": "Whole library",
+      "project": "project {{name}}",
+      "folder": "folder {{name}}",
+      "docs_one": "{{count}} chosen document",
+      "docs_other": "{{count}} chosen documents",
+      "selection": "Selection ({{count}})",
+      "tooMany": "at most {{limit}}",
+      "projects": "Projects",
+      "folders": "Folders",
+      "search": "Search projects and folders",
+      "leftOut_one": "{{count}} context document is not among the sources ({{name}}) and will not be sent.",
+      "leftOut_other": "{{count}} context documents are not among the sources ({{name}}) and will not be sent."
+    },
+    "citation": {
+      "verified": "quote verified",
+      "moved": "p. {{found}}, not p. {{page}}",
+      "movedNoPage": "p. {{found}}",
+      "notFound": "not found",
+      "found_one": "{{count}} quote verified",
+      "found_other": "{{count}} quotes verified",
+      "missing_one": "{{count}} not found in the text",
+      "missing_other": "{{count}} not found in the text",
+      "count_moved_one": "{{count}} found on a page other than the one given.",
+      "count_moved_other": "{{count}} found on a page other than the one given.",
+      "count_unquoted_one": "{{count}} link without a verbatim quote.",
+      "count_unquoted_other": "{{count}} links without a verbatim quote.",
+      "count_unavailable_one": "{{count}} could not be checked (text not readable, or outside the sources).",
+      "count_unavailable_other": "{{count}} could not be checked (text not readable, or outside the sources).",
+      "explain": "The check compares the quoted words with the text of the document; it does not say whether the claim is right."
+    },
+    "errors": {
+      "emptyScope": "Claude may not read any document of these sources. Change the sources or enable the folders in Settings."
+    }
   }
 }

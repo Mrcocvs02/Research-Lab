@@ -36,6 +36,42 @@
       "details": "Dettagli"
     },
     "more": "Altro",
-    "backToChat": "Torna alla conversazione"
+    "backToChat": "Torna alla conversazione",
+    "sources": {
+      "chip": "Fonti: {{name}}",
+      "title": "Fonti della conversazione",
+      "library": "Tutta la libreria",
+      "project": "progetto {{name}}",
+      "folder": "cartella {{name}}",
+      "docs_one": "{{count}} documento scelto",
+      "docs_other": "{{count}} documenti scelti",
+      "selection": "Selezione ({{count}})",
+      "tooMany": "al massimo {{limit}}",
+      "projects": "Progetti",
+      "folders": "Cartelle",
+      "search": "Cerca progetti e cartelle",
+      "leftOut_one": "{{count}} documento del contesto non è tra le fonti ({{name}}) e non verrà inviato.",
+      "leftOut_other": "{{count}} documenti del contesto non sono tra le fonti ({{name}}) e non verranno inviati."
+    },
+    "citation": {
+      "verified": "citazione verificata",
+      "moved": "p. {{found}}, non p. {{page}}",
+      "movedNoPage": "p. {{found}}",
+      "notFound": "non trovata",
+      "found_one": "{{count}} citazione verificata",
+      "found_other": "{{count}} citazioni verificate",
+      "missing_one": "{{count}} non trovata nel testo",
+      "missing_other": "{{count}} non trovate nel testo",
+      "count_moved_one": "{{count}} trovata in una pagina diversa da quella indicata.",
+      "count_moved_other": "{{count}} trovate in una pagina diversa da quella indicata.",
+      "count_unquoted_one": "{{count}} rimando senza citazione letterale.",
+      "count_unquoted_other": "{{count}} rimandi senza citazione letterale.",
+      "count_unavailable_one": "{{count}} non controllabile (testo non leggibile o fuori dalle fonti).",
+      "count_unavailable_other": "{{count}} non controllabili (testo non leggibile o fuori dalle fonti).",
+      "explain": "Il controllo confronta le parole citate con il testo del documento; non dice se l’affermazione è corretta."
+    },
+    "errors": {
+      "emptyScope": "Nessun documento di queste fonti può essere letto da Claude. Cambia le fonti o abilita le cartelle nelle impostazioni."
+    }
   }
 }

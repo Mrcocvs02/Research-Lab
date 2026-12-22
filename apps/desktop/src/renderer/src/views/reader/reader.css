@@ -460,3 +460,11 @@
   align-items: center;
   gap: 6px;
 }
+/* A quoted passage an answer points to: temporary, outlined (not colour alone), no animation. */
+.quote-mark {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  outline: 2px solid var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+}

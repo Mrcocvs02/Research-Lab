@@ -1,8 +1,9 @@
 import { loadPdfjs, pdfDocumentParams } from '../../lib/pdfjs';
 import './pdfjs-viewer.css';
 import { dominantPage, type Rect } from './geometry';
+import { measureQuote } from './quoteMark';
 import { locateInTextLayer } from './repair';
-import { readFindMatch, readRange, type SelectionRead } from './selection';
+import { readFindMatch, readRange, type SelectionRead , type SelectionPiece } from './selection';
 import { contextAround, cutCanvas, pickText, type CropImage, type TextItem } from './crop';
 
 export type { SelectionPiece, SelectionRead } from './selection';
@@ -58,6 +59,8 @@ export interface Viewer {
   readFindMatch(): SelectionRead;
   /** Measures a quoted text on the drawn text layer of a page (waits for the layer); the occurrence nearest to `savedCenter` (fraction of the page height) wins. */
   locateText(page: number, quote: string, savedCenter: number, line: number): Promise<Located>;
+  /** The rectangles of a quote on a drawn page (and on the next one when it crosses the break); null when the text layer does not have it. */
+  markQuote(page: number, quote: string): Promise<SelectionPiece[] | null>;
   /** The page and position (fractions) under a mouse event, or `null` outside a page. */
   pointAt(event: { target: EventTarget | null; clientX: number; clientY: number }): { page: number; x: number; y: number } | null;
   /** Cuts a rectangle (fractions) out of the canvas of a page as WebP; `pending`: the page is not drawn yet; `null`: it could not be encoded. */
@@ -216,6 +219,20 @@ export async function createViewer(container: HTMLDivElement, viewerEl: HTMLDivE
   const frameOf = (page: number, pageDiv: HTMLElement) => ensureLayer(page, pageDiv).getBoundingClientRect();
   const pageDivOf = (page: number): HTMLElement | null => container.querySelector<HTMLElement>(`.page[data-page-number="${page}"]`);
 
+  /** The text layer is drawn after the page: wait until it has text and has stopped growing (about 4 s at most). */
+  const readyLayer = async (page: number): Promise<{ textLayer: Element; div: HTMLElement } | null> => {
+    let seen = -1;
+    for (let i = 0; i < 40 && !destroyed; i++) {
+      const div = pageDivOf(page);
+      const textLayer = div?.querySelector('.textLayer') ?? null;
+      const count = textLayer?.querySelectorAll('span').length ?? 0;
+      if (div && textLayer && count > 0 && count === seen) return { textLayer, div };
+      seen = count;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return null;
+  };
+
   return {
     async open(url, page = 1) {
       pendingPage = page;
@@ -278,22 +295,21 @@ export async function createViewer(container: HTMLDivElement, viewerEl: HTMLDivE
       return readFindMatch(container, frameOf);
     },
     async locateText(page, quote, savedCenter, line) {
-      // The text layer is drawn after the page: wait until it has text and has stopped growing (about 4 s at most).
-      let textLayer: Element | null = null;
-      let seen = -1;
-      for (let i = 0; i < 40; i++) {
-        const el = pageDivOf(page)?.querySelector('.textLayer') ?? null;
-        const count = el?.querySelectorAll('span').length ?? 0;
-        if (el && count > 0 && count === seen) {
-          textLayer = el;
-          break;
-        }
-        seen = count;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      const div = pageDivOf(page);
-      if (!textLayer || !div || destroyed) return { status: 'none' };
-      return locateInTextLayer(textLayer, page, frameOf(page, div), quote, savedCenter, line);
+      const at = await readyLayer(page);
+      if (!at || destroyed) return { status: 'none' };
+      return locateInTextLayer(at.textLayer, page, frameOf(page, at.div), quote, savedCenter, line);
+    },
+    async markQuote(page, quote) {
+      const at = await readyLayer(page);
+      if (!at || destroyed) return null;
+      const layer = (n: number, div: HTMLElement, textLayer: Element) => ({ page: n, textLayer, frame: frameOf(n, div) });
+      const here = layer(page, at.div, at.textLayer);
+      const alone = measureQuote([here], quote);
+      if (alone) return alone;
+      // The next page is drawn only when it is near the screen; without it there is nothing to mark.
+      const nextDiv = pageDivOf(page + 1);
+      const nextLayer = nextDiv?.querySelector('.textLayer');
+      return nextDiv && nextLayer ? measureQuote([here, layer(page + 1, nextDiv, nextLayer)], quote) : null;
     },
     pointAt(event) {
       const pageDiv = (event.target as Element | null)?.closest?.<HTMLElement>('.page');

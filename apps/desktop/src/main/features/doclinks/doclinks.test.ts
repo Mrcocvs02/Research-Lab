@@ -112,6 +112,16 @@ describe('stored links', () => {
   });
 });
 
+describe('tags of a search', () => {
+  it('leaves out roots and folders, and weighs a tag by its relevance', async () => {
+    const { muteTags, tagWeights } = await import('./index.js');
+    const node = (id: string, over: object) => ({ id, label: id, parents: ['root'], ...over }) as never;
+    expect([...muteTags([node('root', { parents: [] }), node('topic', {}), node('dir', { origin: 'folder' })])]).toEqual(['root', 'dir']);
+    const rec = { tags: ['a', 'b', 'c'], tagMeta: { a: { relevance: 0.3 } }, ai: { suggestedTagScores: { value: [{ id: 'a', weight: 0.9 }, { id: 'b', weight: 0.7 }] } } } as never;
+    expect([...tagWeights(rec)]).toEqual([['a', 0.3], ['b', 0.7], ['c', 1]]);
+  });
+});
+
 describe('running searches', () => {
   it('know nothing about a token that is not running', async () => {
     const f = await import('./index.js');

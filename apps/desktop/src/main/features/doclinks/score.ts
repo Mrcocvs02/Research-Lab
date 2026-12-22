@@ -25,7 +25,7 @@ export interface ScoreContext {
   terms: readonly string[];
   /** Citation keys shared by more documents than this are ignored. */
   keyCap: (key: string) => boolean;
-  /** Tags that say nothing: roots and those on more than 30 % of the library. */
+  /** Tags that say nothing: roots, folders and those on more than 30 % of the library. */
   skipTag: (tag: string) => boolean;
   tagLabel: (tag: string) => string;
 }

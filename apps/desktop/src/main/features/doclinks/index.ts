@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError, contentHashOf, visibleGroupTags, type DocumentRecord } from '@rl/core';
+import { AppError, contentHashOf, tagMetaOf, visibleGroupTags, type DocumentRecord, type TaxonomyNode } from '@rl/core';
 import { readCachedText } from '@rl/data';
 import { GRAPH_K, analyze, citationKey, modelVector, neighborsOf, resolveAuthor, type AuthorAliases, type SparseVec } from '@rl/graph';
 import { readAuthorAliases } from '../../graph/author-aliases.js';
@@ -49,11 +49,14 @@ async function resolveTargets(s: MainServices, view: LibraryView, sourceId: stri
   return view.records.filter((r) => r.id !== sourceId && (!wanted || wanted.has(r.id)));
 }
 
-/** Weight of each tag: the accepted score (D-447), else 1 for a tag set by hand. */
-function tagWeights(rec: DocumentRecord): Map<string, number> {
+/** Weight of each tag: its relevance (D-577), else the accepted score (D-447), else 1 for a tag set by hand. */
+export function tagWeights(rec: DocumentRecord): Map<string, number> {
   const scores = new Map((rec.ai.suggestedTagScores?.value ?? []).map((t) => [t.id, t.weight]));
-  return new Map([...rec.tags, ...visibleGroupTags(rec)].map((id) => [id, scores.get(id) ?? 1]));
+  return new Map([...rec.tags, ...visibleGroupTags(rec)].map((id) => [id, tagMetaOf(rec, id)?.relevance ?? scores.get(id) ?? 1]));
 }
+
+/** Tags that are no proof of a link: the roots, and the folders (where a file is kept says nothing about its content, D-678). */
+export const muteTags = (nodes: readonly TaxonomyNode[]): Set<string> => new Set(nodes.filter((n) => n.parents.length === 0 || n.origin === 'folder').map((n) => n.id));
 
 function authorsOf(rec: DocumentRecord, aliases: AuthorAliases): Map<string, string> {
   const out = new Map<string, string>();
@@ -170,9 +173,9 @@ async function search(s: MainServices, req: { sourceId: string; targets: Targets
   }
 
   stop();
-  const roots = new Set((view.tax?.nodes ?? []).filter((n) => n.parents.length === 0).map((n) => n.id));
+  const mute = muteTags(view.tax?.nodes ?? []);
   const total = Math.max(1, view.records.length);
-  const skipTag = (t: string) => roots.has(t) || view.tagCount(t) / total > ROOT_SHARE;
+  const skipTag = (t: string) => mute.has(t) || view.tagCount(t) / total > ROOT_SHARE;
   const { aliases } = await readAuthorAliases(rt);
   const none = new Set<string>();
   const feat = (r: DocumentRecord): DocFeatures => ({

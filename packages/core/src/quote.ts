@@ -114,7 +114,7 @@ function wholeWords(raw: string, start: number, end: number): boolean {
 const superscriptsAgree = (hay: FoldedText, at: number, part: FoldedText): boolean => {
   for (let k = 0; k < part.text.length; k++) {
     const j = part.map[k]!;
-    if (SUPERSCRIPT.test(hay.raw[hay.map[at + k]!]!) && !SUPERSCRIPT.test(part.raw[j]!) && !/\^\{?\d*$/.test(part.raw.slice(0, j))) return false;
+    if (SUPERSCRIPT.test(hay.raw[hay.map[at + k]!]!) && !SUPERSCRIPT.test(part.raw[j]!) && !/\^\{?[-\u2212]?\d*$/.test(part.raw.slice(0, j))) return false;
   }
   return true;
 };

@@ -4,6 +4,11 @@ import { citedLinks, foldQuoteText, locateQuote, quoteCaution, quoteContext, quo
 const find = (raw: string, q: string) => locateQuote(foldQuoteText(raw), q)?.map((r) => raw.slice(r.start, r.end)) ?? null;
 
 describe('quotes', () => {
+  it('reads a negative exponent written as LaTeX', () => {
+    const hay = 'an error of order 10\u207b\u00b3 in all runs';
+    expect(locateQuote(foldQuoteText(hay), 'error of order $10^{-3}$ in all runs')).not.toBeNull();
+    expect(locateQuote(foldQuoteText(hay), 'error of order $10^{3}$ in all runs')).toBeNull();
+  });
   it('matches across line breaks, end-of-line hyphens, ligatures and accents', () => {
     expect(find('the coe\uFB03cient of deco-\nherence grows', 'coefficient of decoherence')).toEqual(['coe\uFB03cient of deco-\nherence']);
     expect(find('the Re\u0301nyi entropy of order two', 'Rényi entropy')).toHaveLength(1);

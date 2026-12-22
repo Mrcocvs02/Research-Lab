@@ -2,21 +2,29 @@
 
 > Passaggio di consegne: vedi `docs/HANDOFF.md`.
 
-- **Fase:** 8 completa, tag `phase-8` creato. Tag pubblicati: `phase-0`..`phase-3`, `phase-6`, `phase-7`, `phase-8`; `phase-4` e `phase-5` senza tag. Versioni 1.0, 1.1.0 (tag `v1.1.0`) e 1.2.0 (tag `v1.2.0`) rilasciate; 1.3.0 (tag `v1.3.0`) rilasciata; versione **1.4.0** impostata (commit `ed375eb`), tag `v1.4.0` pubblicato.
+- **Fase:** 8 completa, tag `phase-8` creato. Tag pubblicati: `phase-0`..`phase-3`, `phase-6`, `phase-7`, `phase-8`; `phase-4` e `phase-5` senza tag. Versioni 1.0, 1.1.0 (tag `v1.1.0`) e 1.2.0 (tag `v1.2.0`) rilasciate; 1.3.0 (tag `v1.3.0`) rilasciata; 1.4.0 (`ed375eb`, tag `v1.4.0`) rilasciata; versione **1.5.0** impostata (commit `c3b2143`), tag `v1.5.0` pubblicato.
 - **Onda:** onda 15 (2026-11-20/21, D-516..D-562, design §20 di `docs/design/ARCHITETTURA-UI.md`) fatta e unita su `main`; onda 15b (2026-11-21, D-563..D-576) unita su `main` e rilasciata con la 1.4.0. Onda 14 (D-492..D-510) e lavoro dopo la 1.1.0 (D-511..D-514) sotto. Nessun lavoro di ondata in corso.
-- **Onda 16b, TAGGING-V2 onda B** (2026-12-07, D-587..D-597, design `docs/design/TAGGING-V2-UI.md`, architetto e revisore avversario Opus, 2 round): unita su `main` in locale, **non pubblicata**. Resta l'onda C (test visivo avversario, suite completa, docs, 1.5.0).
+- **Dopo la 1.5.0** (2026-12-22, D-677, D-678), su `main`, **non nell'installer 1.5.0**: citazioni con simboli LaTeX e a cavallo di pagina con il numero in mezzo; «Trova collegamenti» senza i tag di cartella. Test mirati 442/442, typecheck, build e tetti a posto.
+- **Versione 1.5.0** (2026-12-22, D-577..D-676): onde 16, 16b e 16c (TAGGING-V2), più:
+  - Rete completa: gruppi solo dagli archi, trascinamento, tastiera, catena più breve (D-598..D-626); slider della soglia dei legami (D-640..D-644, D-649, D-653..D-655).
+  - Progetti, Annulla/Ripeti, rinomina dei tag, una sola cronologia, file non leggibili, vocabolario (D-630..D-637).
+  - Cartelle come tag pesati e progetti annidati, in passo a ogni scansione (D-645..D-648, D-650..D-652, D-656..D-660).
+  - Chat: scelta delle fonti, citazioni controllate sul testo e segnate nel lettore, copia in LaTeX con `\cite`, scheda del passaggio (D-661..D-676).
+  - Test prima della 1.5.0: 1006 mirati verdi (1 saltato), typecheck, build, tetti; app impacchettata provata (avvio, scansione, lettura, backup). Suite e2e completa NON eseguita.
+  - Aperti: la chat non è mai stata provata con Claude vero, solo con un'AI finta; i progetti di cartella archiviati prima di D-656 restano archiviati; il test sulla dimensione di `INDEX.md` va in timeout.
+- **Onda 16b, TAGGING-V2 onda B** (2026-12-07, D-587..D-597, design `docs/design/TAGGING-V2-UI.md`, architetto e revisore avversario Opus, 2 round): unita su `main`, rilasciata con la 1.5.0.
   - T1: Mappa con vista d'insieme strong + moderate e weak solo attorno al paper in fuoco; forza per spessore e tratteggio con legenda; "Collegati per concetti" nel pannello del paper; progresso, Annulla e "Calcola la rete"; controllo di `graph.paperNetwork`.
   - T2: revisione dei tag per gradino di peso con estratto; nessun limite di 20; il campo "Tag" di `JobDialog` passa per tagging v2 con stima, senza Haiku; Rigenera rifà i paper già taggati dal testo intero, altrimenti si saltano; "Approfondisci i tag con Opus"; riga in Attività.
   - T3: peso del tag a mano (5 gradini, annullabile); filtro di peso minimo e badge "Tag 0,8" nella ricerca; importatore con anteprima, rapporto, Annulla e "Ordina i concetti nuovi".
   - Test: unitari dei file toccati verdi; e2e verdi uno per volta: `tag-map`, `tag-network`, `tag-weights`, `ai-review`, `tag-import`, `map-blocks`, `map-edit` (corretti una corsa nella sonda della Mappa e un passo dello spec dell'importatore). Budget: JS totale del renderer 2520/2530, entry del main 1160/1164.
   - Aperti: una corsa di tagging partita prima di aprire la finestra non compare in Attività (manca `tagging:list`); l'annullamento della rete agisce dopo i 5 s di grazia; `graph:path` attende la rete.
-- **Onda 16, TAGGING-V2 onda A** (2026-12-07, D-577..D-586, design `docs/design/TAGGING-V2.md`): unita su `main` in locale, **non pubblicata** (push da confermare con l'utente). Onde B (interfaccia, coppia Opus) e C (test visivo avversario, suite completa, docs, 1.5.0) da fare.
+- **Onda 16, TAGGING-V2 onda A** (2026-12-07, D-577..D-586, design `docs/design/TAGGING-V2.md`): unita su `main`, rilasciata con la 1.5.0.
   - T1: tag con peso (`tagMeta`, `tagWeightOf`), tagging v2 dall'HTML di arXiv (Sonnet, Opus su richiesta, Haiku rifiutato), importatore dei file di annotazione.
   - T2: rete di paper v3 (PageRank personalizzato, parità con rb-algo 49/49 archi) e ricerca pesata `bm25 × (1 + 0,5·T)`, indice a schema 5.
   - T3: rete nel worker del grafo con cache e annullamento, `graph:network`, pesi nell'indice, impostazione `graph.paperNetwork`; finestra dei lavori AI su Sonnet per i tag.
   - Test: solo unitari dei file toccati e `graph-perf` (2000 paper, 57 ms di ritardo massimo del main, 8 ms dalla cache). E2e NON eseguiti (RAM libera < 3 GB): `tag-network.spec.ts` nuovo e `ai-review.spec.ts` da provare nell'onda C.
   - Aperti per l'onda B: la Mappa riceve anche gli archi weak (serve vista d'insieme strong + moderate e weak attorno al selezionato); barra di progresso e Annulla della rete; controllo per `graph.paperNetwork`; peso del tag a mano; filtro di peso minimo; anteprima dell'importatore; limite di 20 nella scelta parziale dei tag nuovi.
-- **HEAD:** vedi `git log`. Ultimo commit di codice: `ed375eb` (Set version 1.4.0). Ultima versione rilasciata: 1.4.0 (tag `v1.4.0`); installer `apps/desktop/release/ResearchLab-Setup-1.4.0.exe` (125 MB, non provato con installazione).
+- **HEAD:** vedi `git log`. Ultima versione: 1.5.0 (`c3b2143`, tag `v1.5.0`); installer `apps/desktop/release/ResearchLab-Setup-1.5.0.exe` (non provato con installazione).
 
 - **Fatto** (onda 14):
   - Sorprendimi salta i collegamenti già noti; Discover riduce i classici, visibili con "Includi classici" (D-492).

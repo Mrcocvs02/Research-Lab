@@ -130,3 +130,16 @@ Sintesi per fasi e onde; i dettagli stanno in git, `DECISIONS.md` e `STATUS.md`.
 ## 2026-12-07
 - **Onda 16, TAGGING-V2 onda A** (D-577..D-586): tre agenti Opus in worktree. T1 tag con peso, tagging v2 dall'HTML di arXiv e importatore; T2 rete v3 con parità sulla fixture di rb-algo e ricerca pesata; T3 integrazione nel worker del grafo. Budget: entry del main 1150 → 1160, lazy 700 → 770 KiB. Unita su `main` in locale, non pubblicata; e2e rimandati per memoria bassa.
 - **Onda 16b, TAGGING-V2 onda B** (D-587..D-597): design dell'interfaccia con architetto e revisore avversario Opus; tre compiti Opus (Mappa e rete; revisione pesata e un solo percorso di tagging; peso a mano, ricerca e importatore). Budget del renderer 2490 → 2530 KiB di JS. E2e nuovi verdi. Unita su `main` in locale, non pubblicata.
+
+## 2026-12-08 / 2026-12-15
+- **Onda 16c e rete completa** (D-598..D-626): correzioni visive di Mappa, revisione e importatore; scheda «Rete completa» con gruppi solo dagli archi.
+- Correzioni dell'app (D-630..D-637): progetti, Annulla/Ripeti, rinomina dei tag, una sola cronologia, file non leggibili, vocabolario, import per id della libreria.
+- Slider della soglia dei legami (D-640..D-644, D-649) e cartelle come tag e progetti (D-645..D-648, D-650).
+
+## 2026-12-17
+- Revisione avversaria di slider e cartelle, poi correzioni (D-651..D-660), unite dai rami `w3b-net` e `w3b-import`.
+
+## 2026-12-22
+- Fonti della chat e citazioni controllate (D-661..D-668); due revisioni avversarie, 28 rilievi, tutti corretti tranne uno minore lasciato com'è (D-669..D-676).
+- Versione **1.5.0** (commit `c3b2143`), installer costruito, tag `v1.5.0` pubblicato.
+- Dopo la 1.5.0: simboli LaTeX e numeri di pagina nelle citazioni (D-677), «Trova collegamenti» senza cartelle (D-678).

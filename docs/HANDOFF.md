@@ -3,14 +3,21 @@
 Questo file serve a riprendere il lavoro su Research Lab da una chat nuova di Claude Code, che non conosce la sessione precedente.
 
 
-## Ripresa (2026-12-07) — leggere per primo
+## Ripresa (2026-12-22) — leggere per primo
+
+- **Versione 1.5.0** (commit `c3b2143`, tag `v1.5.0`, installer `apps/desktop/release/ResearchLab-Setup-1.5.0.exe`). Contenuto, test e punti aperti in `docs/STATUS.md`. `release/win-unpacked` contiene la build di PROVA: non distribuirla.
+- Dopo la 1.5.0, su `main` e non nell'installer: D-677, D-678.
+- Nessun lavoro in corso, nessun ramo da unire.
+- **Prossimi passi:** l'utente prova la chat con Claude vero su un progetto e segnala le citazioni date per «non trovate» a torto; suite e2e completa quando c'è RAM libera.
+
+## Ripresa (2026-12-07)
 
 - **TAGGING-V2 onda A unita su `main` in locale** (D-577..D-586, `docs/design/TAGGING-V2.md`), non pubblicata: il push va chiesto all'utente. Rami `tv2-design`, `tv2-t1`, `tv2-t2`, `tv2-t3` uniti; i loro worktree in `C:\dev\rl-wt` si possono rimuovere (mai la junction `node_modules`).
 - Riferimento algoritmico (sola lettura): rb-algo `bibliography_app/network_ppr.py`, `fixtures/network_v3_parity.json` (49 archi, pavimento 0,05667, dai 22 paper con tag Opus), `reports/v2/REPORT.md` §5e.
 - **Onda B fatta e unita in locale** (D-587..D-597, `docs/design/TAGGING-V2-UI.md`); rami `tvb-t1`, `tvb-t2`, `tvb-t3`, `tv2-ui-design` uniti.
 - **Prossimi passi:** onda C (test visivo avversario, suite completa con gli e2e rimandati, docs, versione 1.5.0).
 
-## Ripresa (2026-11-21) — leggere per primo
+## Ripresa (2026-11-21)
 
 - **Versione 1.4.0 rilasciata** (commit `ed375eb`, tag `v1.4.0`, installer `apps/desktop/release/ResearchLab-Setup-1.4.0.exe`): onda 15b (D-563..D-574: macro-aree fisse ed estendibili, vocabolario automatico con un annullamento, una macro-area principale per articolo) più D-575 (macro-area del campo con un solo lavoro ha il suo blocco) e D-576 (stima AI con il prompt dell'Agent SDK). Tutti gli obiettivi di §20 raggiunti sulla copia della libreria reale: 61–64 sicuri, 0 fusioni errate, copertura Topic 100 % dopo il tagging AI, una macro-area principale per ogni articolo.
 - Tagging AI dei 5 articoli senza tag su copia della libreria reale (solo tag, Haiku, `pipeline: 'direct'`, stima prima, tetto $0,10): spesa totale $0,025 in 3 giri; copertura Topic 81 % → 100 %; il libro di geometria/topologia in Mathematics, «Network science: Ising» in Statistical physics, il programma del gruppo in Machine learning and AI (per contenuto); copia cancellata.
@@ -34,7 +41,7 @@ Stato di passaggio per riprendere il lavoro. Prima di fare qualunque cosa, legge
 1. `CLAUDE.md` (regole di lavoro, modelli per compito, commit, comandi);
 2. `docs/STATUS.md` (fase, onda, fatto, in corso, bloccato, prossimo);
 3. `docs/HANDOFF.md` (questo file);
-4. `docs/DECISIONS.md` (le ultime voci: D-516..D-562);
+4. `docs/DECISIONS.md` (le ultime voci);
 5. `docs/design/ARCHITETTURA-UI.md` §14 e §14.1 (ondate di implementazione e funzioni nuove);
 6. `docs/HISTORY.md` (facoltativo: cronologia).
 

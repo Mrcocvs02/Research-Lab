@@ -27,7 +27,13 @@ export function SplitReader({ target, onClose }: { target: ReaderTarget; onClose
   const [titles, setTitles] = useState<readonly [string, string]>(['', '']);
   const box = useRef<HTMLDivElement>(null);
   const docs = useMemo(() => [target.docId, target.beside ?? target.docId] as const, [target.docId, target.beside]);
-  const targets = useMemo<readonly [ReaderTarget, ReaderTarget]>(() => [target, { docId: docs[1], nonce: target.nonce }], [target, docs]);
+  const targets = useMemo<readonly [ReaderTarget, ReaderTarget]>(() => {
+    const { beside: _beside, onBeside, ...request } = target;
+    const idle = (docId: string) => ({ docId, nonce: target.nonce });
+    return onBeside ? [idle(docs[0]), { ...request, docId: docs[1] }] : [target, idle(docs[1])];
+  }, [target, docs]);
+  // A request for one of the two (a link of an answer) brings it to the front.
+  useEffect(() => setActive(target.onBeside ? 1 : 0), [target.nonce, target.onBeside]);
 
   useEffect(() => {
     let alive = true;

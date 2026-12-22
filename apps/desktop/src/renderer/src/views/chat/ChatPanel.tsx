@@ -11,14 +11,13 @@ import { useAiUi } from '../../lib/aiUi';
 import { errorMessage } from '../../lib/errors';
 import { rl } from '../../lib/rl';
 import { useApp } from '../../state/app-context';
-import { useChangeVersion } from '../../lib/events';
 import { useCapActions } from '../ai/tokenCap';
 import { safeText } from '../library/safeText';
 import { TurnView } from './TurnView';
 import { formatUsd } from './format';
 import { PreviewDialog } from './PreviewDialog';
-import { SourcePicker, useInScope, useScopeName } from './SourcePicker';
-import { scopeKey } from './sources';
+import { SourcePicker, useInScope, useScopeName, useSourcesVersion } from './SourcePicker';
+import { scopeKey, type ChatScope } from './sources';
 import { useChat, type AiPreview, type Banner, type SendRequest } from './useChat';
 import { useDocTitle } from './useLabels';
 import './chat.css';
@@ -103,6 +102,16 @@ function BannerView({ banner, onSettings, onRetry }: { banner: NonNullable<Banne
   );
 }
 
+function HistoryScope({ scope }: { scope: ChatScope }) {
+  const { t } = useTranslation();
+  const name = useScopeName(scope);
+  return (
+    <span className="hint" data-testid="history-scope">
+      {t('chat.sources.chip', { name })}
+    </span>
+  );
+}
+
 /** Why the AI cannot be used and how to fix it, with the way to Settings. */
 function Unavailable({ reason, onSettings }: { reason: string | undefined; onSettings(): void }) {
   const { t } = useTranslation();
@@ -153,16 +162,19 @@ export function ChatPanel() {
   // The context: the open document (with its page) when the reader is open, otherwise the selection of the library.
   const source = useMemo(() => (ui.reader ? [ui.reader.docId] : [...ui.selection]), [ui.reader?.docId, ui.selection]);
   useEffect(() => setRemoved(new Set()), [source]);
-  const kept = source.filter((id) => !removed.has(id));
+  // A selection that was made the sources of the conversation is not also attached to the question as context.
+  const isSources = !ui.reader && chat.scope.kind === 'docs' && chat.scope.docIds.every((id) => source.includes(id));
+  const kept = isSources ? [] : source.filter((id) => !removed.has(id));
   // With sources set, only the context that is known to be among them goes with the question.
-  const version = `${useChangeVersion('projects')}.${useChangeVersion('documents')}`;
-  const inside = useInScope(chat.scope, kept, version);
+  const version = useSourcesVersion();
+  const { inside, pending } = useInScope(chat.scope, kept, version);
   const among = kept.filter((id) => inside.has(id));
-  const leftOut = kept.length - among.length;
+  const leftOut = pending ? 0 : kept.length - among.length;
   const contextDocIds = among.slice(0, AI_LIMITS.contextDocs);
   const overLimit = among.length > AI_LIMITS.contextDocs;
   const scope = chat.scope.kind === 'library' ? undefined : chat.scope;
   const scopeName = useScopeName(chat.scope);
+  const heldName = useScopeName(chat.held?.req.scope);
   const contextPage = ui.reader && contextDocIds.includes(ui.reader.docId) ? ui.reader.page : undefined;
 
   // A command of the palette fills the prompt; it is never sent from here.
@@ -239,7 +251,7 @@ export function ChatPanel() {
   const asksAgain = inline !== null && pv !== null && (newDocs.length > 0 || inline.model !== effectiveModel || pv.refused.length > 0 || pv.folders.some((x) => !inline.folders.has(x)));
 
   const unavailable = chat.status !== null && !chat.status.available;
-  const canSend = input.trim() !== '' && !chat.sending && !unavailable && effectiveModel !== '';
+  const canSend = input.trim() !== '' && !chat.sending && !unavailable && !pending && effectiveModel !== '';
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -331,6 +343,7 @@ export function ChatPanel() {
                       </span>
                     )}
                     <span className="hint">{t('chat.turns', { count: c.turns })}</span>
+                    {c.scope && <HistoryScope scope={c.scope} />}
                     <button type="button" className="link" onClick={() => setConfirmDelete(c.id)} aria-label={t('chat.deleteOne', { title: safeText(c.title) })} data-testid="history-delete">
                       {t('chat.delete')}
                     </button>
@@ -385,7 +398,7 @@ export function ChatPanel() {
           )}
 
           <form className="chat-form" onSubmit={submit}>
-            <SourcePicker value={chat.scope} selection={ui.selection} onPick={chat.setScope} />
+            <SourcePicker value={chat.scope} selection={ui.selection} model={effectiveModel} onPick={chat.setScope} />
             <label htmlFor={ids.text} className="sr-only">
               {t('chat.input')}
             </label>
@@ -438,8 +451,8 @@ export function ChatPanel() {
         </>
       )}
 
-      {detail && pv && <PreviewDialog readOnly agent preview={pv} models={models} busy={false} onConfirm={() => setDetail(false)} onCancel={() => setDetail(false)} />}
-      {chat.held && <PreviewDialog agent preview={chat.held.preview} models={models} busy={chat.sending} onConfirm={() => void chat.confirmHeld()} onCancel={chat.dismissHeld} />}
+      {detail && pv && <PreviewDialog sourcesName={scopeName} readOnly agent preview={pv} models={models} busy={false} onConfirm={() => setDetail(false)} onCancel={() => setDetail(false)} />}
+      {chat.held && <PreviewDialog sourcesName={heldName} agent preview={chat.held.preview} models={models} busy={chat.sending} onConfirm={() => void chat.confirmHeld()} onCancel={chat.dismissHeld} />}
     </div>
   );
 }

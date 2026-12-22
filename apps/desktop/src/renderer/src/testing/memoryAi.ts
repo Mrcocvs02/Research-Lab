@@ -77,6 +77,13 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
     activeTurn: null as string | null,
     log: [] as FakeSend[],
     conversations: new Map<string, FakeConversation>(),
+    /** What the preview says of a set of sources: every document of the fake library, readable when its folder is enabled. */
+    sources: (scope: { kind: string; folder?: string; docIds?: string[] }) => {
+      const docs = (init.docs ?? [])
+        .filter((d) => (scope.kind === 'folder' ? d.path.startsWith(`${scope.folder}/`) : scope.kind === 'docs' ? scope.docIds!.includes(d.docId) : true))
+        .map((d) => ({ docId: d.docId, readable: enabled(d.path), ...(enabled(d.path) ? {} : { reason: 'folder-not-enabled' as const }) }));
+      return { total: docs.length, readable: docs.filter((d) => d.readable).length, docs };
+    },
     sends: [] as any[],
     previews: [] as any[],
     cancels: [] as string[],
@@ -117,6 +124,7 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       estimatedUsd: allowed.length * 0.002,
       needsConfirmation: state.confirm && (allowed.length > 0 || (state.confirmNew && agent && !p.confirmedConversation)),
       overCap: state.overCap,
+      ...(p.scope && p.scope.kind !== 'library' ? { sources: state.sources(p.scope) } : {}),
     };
   };
 
@@ -168,6 +176,8 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       state.claudeCode = { path: 'bin/claude', source: 'path' };
       return { ok: true };
     },
+    'ai:sourceCounts': (p) => ({ counts: p.scopes.map((s: any) => state.sources(s)).map((s: any) => ({ total: s.total, readable: s.readable })) }),
+    'links:titles': (p) => ({ docs: Object.fromEntries(p.docIds.map((id: string) => [id, `Title of ${id.slice(0, 4)}`])), projects: {} }),
     'ai:preview': (p) => {
       state.previews.push(p);
       return preview(p);
@@ -234,7 +244,7 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       return { cancelled: true };
     },
     'chat:list': () => ({
-      items: [...state.conversations.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => ({ id: c.id, title: c.title, mode: c.mode ?? 'chat', updatedAt: c.updatedAt, turns: c.turns.length })),
+      items: [...state.conversations.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => ({ id: c.id, title: c.title, mode: c.mode ?? 'chat', updatedAt: c.updatedAt, turns: c.turns.length, scope: c.turns.filter((x) => x.role === 'user').at(-1)?.scope })),
     }),
     'chat:get': (p) => {
       const c = state.conversations.get(p.conversationId);

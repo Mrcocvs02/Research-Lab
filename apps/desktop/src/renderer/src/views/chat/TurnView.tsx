@@ -3,32 +3,15 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { parseBlocks, renderBlocks, type LinkHook } from '../../lib/markdown';
 import { safeText } from '../library/safeText';
-import { DocChip, LabChip, modelLinkHook, type Card, type Turn } from './ChatParts';
+import { CopyMenu } from './CopyMenu';
+import { CitedChip } from './PassageChip';
+import { DocChip, modelLinkHook, type Card, type Turn } from './ChatParts';
 import { formatTokens, formatUsd } from './format';
-import { parseLabLink, type LabLink } from './labLinks';
+import { parseLabLink } from './labLinks';
 import { useScopeName } from './SourcePicker';
 import { citationCounts, citationTaker, type Citation } from './sources';
 import { useDocTitle } from './useLabels';
 import './chat.css';
-
-/** A link of an answer with the state of its quote. Only a checked quote says something; the rest is counted below. */
-function CitedChip({ link, label, citation }: { link: Extract<LabLink, { kind: 'doc' }>; label: string; citation: Citation | undefined }) {
-  const { t } = useTranslation();
-  const state = citation && (citation.status === 'verified' || citation.status === 'moved' || citation.status === 'not-found') ? citation.status : undefined;
-  const quoted = (state === 'verified' || state === 'moved') && citation?.quote ? { page: citation.foundPage ?? link.page, quote: citation.quote } : undefined;
-  return (
-    <LabChip link={link} label={label} quoted={quoted} citation={state}>
-      {state === 'verified' && (
-        <span className="lab-chip__state">
-          <span aria-hidden="true">✓</span>
-          <span className="sr-only">{t('chat.citation.verified')}</span>
-        </span>
-      )}
-      {state === 'moved' && <span className="lab-chip__state">{citation?.page ? t('chat.citation.moved', { found: citation.foundPage, page: citation.page }) : t('chat.citation.movedNoPage', { found: citation?.foundPage })}</span>}
-      {state === 'not-found' && <span className="lab-chip__state">{t('chat.citation.notFound')}</span>}
-    </LabChip>
-  );
-}
 
 /** The text of an answer, each link to a document with the state of its quote. */
 function AnswerText({ text, citations }: { text: string; citations: readonly Citation[] | undefined }) {
@@ -49,8 +32,8 @@ function AnswerText({ text, citations }: { text: string; citations: readonly Cit
 function Citations({ citations }: { citations: readonly Citation[] }) {
   const { t } = useTranslation();
   const n = citationCounts(citations);
-  if (n.found === 0 && n.notFound === 0) return null;
-  const line = [n.found > 0 && t('chat.citation.found', { count: n.found }), n.notFound > 0 && t('chat.citation.missing', { count: n.notFound })].filter(Boolean).join(', ');
+  if (n.found === 0 && n.notFound === 0 && n.check === 0) return null;
+  const line = [n.found > 0 && t('chat.citation.found', { count: n.found }), n.check > 0 && t('chat.citation.toCheck', { count: n.check }), n.notFound > 0 && t('chat.citation.missing', { count: n.notFound })].filter(Boolean).join(', ');
   return (
     <details className="chat-citations" data-testid="turn-citations">
       <summary>{line}</summary>
@@ -173,6 +156,7 @@ export function TurnView({ turn, modelLabel, showScope = false }: { turn: Turn; 
         </p>
       )}
       {turn.citations && <Citations citations={turn.citations} />}
+      {!turn.streaming && turn.text !== '' && <CopyMenu text={turn.text} citations={turn.citations ?? []} />}
       {turn.usage && <Usage usage={turn.usage} />}
     </li>
   );

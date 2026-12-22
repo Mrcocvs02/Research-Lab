@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useChangeVersion } from '../../lib/events';
 import { rl } from '../../lib/rl';
 import { useApp } from '../../state/app-context';
 
@@ -45,7 +46,15 @@ export function useDocTitle(docId: string | null): string | null {
 
 export function useProjectName(id: string | null): string | null {
   const lib = useApp().activeLibraryId ?? '';
-  return useLabel(id ? `${lib}/p/${id}` : null, async () => (await rl.invoke('projects:get', { id: id! })).project.name);
+  // A rename or an archive changes the key, so the new name is fetched.
+  const version = useChangeVersion('projects');
+  return useLabel(id ? `${lib}/p/${id}/${version}` : null, async () => (await rl.invoke('projects:get', { id: id! })).project.name);
+}
+
+export function useProjectArchived(id: string | null): boolean {
+  const lib = useApp().activeLibraryId ?? '';
+  const version = useChangeVersion('projects');
+  return useLabel(id ? `${lib}/pa/${id}/${version}` : null, async () => ((await rl.invoke('projects:get', { id: id! })).project.status === 'archived' ? 'archived' : '')) === 'archived';
 }
 
 /** Forgets what was fetched (tests). */

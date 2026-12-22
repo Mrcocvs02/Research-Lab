@@ -3,10 +3,10 @@
  * confirmations cover (D-665) and the check of the quotes of its answer (D-662).
  */
 import { aiVisible, folderOf, inEnabledFolder } from '@rl/ai';
-import { AI_LIMITS, AppError, citedLinks, documentIdSchema, type AiPreview, type ChatMessage, type DocumentId, type DocumentRecord, type LibraryConfig } from '@rl/core';
+import { AI_LIMITS, AppError, citedLinks, documentIdSchema, type ChatMessage, type DocumentId, type DocumentRecord, type LibraryConfig } from '@rl/core';
 import type { LibraryRuntime } from '../library/library-runtime.js';
 import type { ChatTurn } from './chat-store.js';
-import { clip, stripMarkers, type ChatScope } from './service.js';
+import { clip, stripMarkers, type AiPreview, type ChatScope } from './service.js';
 
 export { checkCitations } from './citations.js';
 

@@ -46,7 +46,8 @@ export interface ViewerHandlers {
 
 export interface Viewer {
   open(url: string, page?: number): Promise<{ pages: number }>;
-  goTo(page: number, y?: number): void;
+  /** With `x`, that point is brought into view sideways too and `page` stays the current one until the user scrolls. */
+  goTo(page: number, y?: number, x?: number): void;
   zoomBy(direction: 1 | -1): void;
   fitWidth(): void;
   /** A fixed zoom (a fraction, 1 = 100 %) or the whole page in the window. */
@@ -156,7 +157,11 @@ export async function createViewer(container: HTMLDivElement, viewerEl: HTMLDivE
     showPage(viewer.currentPageNumber);
   });
   let shown = 0;
-  const showPage = (n: number) => {
+  /** Where the last jump to a passage left the scroll: until it moves, the page of that jump is the current one. */
+  let held: { top: number; left: number; page: number } | null = null;
+  const showPage = (seen: number) => {
+    if (held && (Math.abs(container.scrollTop - held.top) > 1 || Math.abs(container.scrollLeft - held.left) > 1)) held = null;
+    const n = held?.page ?? seen;
     if (n !== shown) handlers.onPage((shown = n));
   };
   eventBus.on('pagechanging', (e: { pageNumber: number }) => showPage(e.pageNumber));
@@ -253,7 +258,7 @@ export async function createViewer(container: HTMLDivElement, viewerEl: HTMLDivE
       linkService.setDocument(doc, null);
       return { pages: doc.numPages };
     },
-    goTo(page, y) {
+    goTo(page, y, x) {
       if (viewer.pagesCount === 0) {
         pendingPage = page;
         return;
@@ -262,7 +267,13 @@ export async function createViewer(container: HTMLDivElement, viewerEl: HTMLDivE
       if (y !== undefined) {
         requestAnimationFrame(() => {
           const div = pageDivOf(page);
-          if (div) container.scrollTop = div.offsetTop + y * div.clientHeight - 80;
+          if (!div) return;
+          container.scrollTop = div.offsetTop + y * div.clientHeight - 80;
+          if (x === undefined) return;
+          container.scrollLeft = div.offsetLeft + x * div.clientWidth - 40;
+          // The page of the passage, also when the next one covers most of the window.
+          held = { top: container.scrollTop, left: container.scrollLeft, page };
+          showPage(page);
         });
       }
     },

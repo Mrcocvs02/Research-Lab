@@ -11,7 +11,9 @@
       "introAgent": "Il tuo messaggio verrà inviato al modello {{model}}. Mentre risponde, Claude può leggere con i suoi strumenti documenti delle cartelle qui sotto; ogni lettura è registrata nel registro. Confermi una sola volta per questa conversazione.",
       "agentFolders": "Claude può leggere documenti in queste cartelle:",
       "note": "L'invio viene registrato nel registro delle impostazioni dell'AI.",
-      "send": "Invia"
+      "send": "Invia",
+      "sourcesLine_one": "Fonti: {{name}} · {{readable}} di {{count}} documento leggibile",
+      "sourcesLine_other": "Fonti: {{name}} · {{readable}} di {{count}} documenti leggibili"
     }
   }
 }

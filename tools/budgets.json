@@ -6,8 +6,8 @@
       "en"
     ],
     "initialJsKB": 396,
-    "totalJsKB": 2590,
-    "totalKB": 2756,
+    "totalJsKB": 2606,
+    "totalKB": 2773,
     "readerResourcesKB": 2760,
     "chunkCapsKB": {
       "NoteRich": 16,
@@ -44,7 +44,7 @@
     }
   },
   "main": {
-    "entryJsKB": 1171,
+    "entryJsKB": 1174,
     "lazyJsKB": 799,
     "lazyChunkKB": 30,
     "lazyChunkOverrides": {

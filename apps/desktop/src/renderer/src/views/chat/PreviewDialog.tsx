@@ -20,7 +20,7 @@ function DocLine({ docId, reason, label }: { docId: string; reason?: AiPreview['
 }
 
 /** What is about to be sent to which model, shown before the send and confirmed by the user (docs/RULES.md, rule 4). */
-export function PreviewDialog({ preview, models, onConfirm, onCancel, busy, labels, title, confirmLabel, agent, readOnly }: { preview: AiPreview; models: ModelConfig[]; onConfirm(): void; onCancel(): void; busy: boolean; labels?: Record<string, string>; title?: string; confirmLabel?: string; /** A chat: the agent may also read the folders listed (D-227). */ agent?: boolean; /** Only shows what goes (the inline preview of a conversation already confirmed): one button, Close. */ readOnly?: boolean }) {
+export function PreviewDialog({ sourcesName, preview, models, onConfirm, onCancel, busy, labels, title, confirmLabel, agent, readOnly }: { /** The sources of the send, named (D-672). */ sourcesName?: string; preview: AiPreview; models: ModelConfig[]; onConfirm(): void; onCancel(): void; busy: boolean; labels?: Record<string, string>; title?: string; confirmLabel?: string; /** A chat: the agent may also read the folders listed (D-227). */ agent?: boolean; /** Only shows what goes (the inline preview of a conversation already confirmed): one button, Close. */ readOnly?: boolean }) {
   const { t } = useTranslation();
   const model = models.find((m) => m.id === preview.model)?.label ?? preview.model;
   return (
@@ -46,6 +46,11 @@ export function PreviewDialog({ preview, models, onConfirm, onCancel, busy, labe
               ))}
             </ul>
           </>
+        )}
+        {preview.sources && (
+          <p data-testid="preview-sources">
+            {t('chat.preview.sourcesLine', { name: sourcesName ?? '', readable: preview.sources.readable, count: preview.sources.total })}
+          </p>
         )}
         {preview.folders.length > 0 && (
           <p data-testid="preview-folders">

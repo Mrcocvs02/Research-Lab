@@ -66,9 +66,13 @@ export function Popover({
       setPos({ top: p.top, left: p.left });
     };
     place();
+    // What loads after the first placement makes it grow: place it again.
+    const grown = typeof ResizeObserver === 'function' && box.current ? new ResizeObserver(place) : null;
+    if (box.current) grown?.observe(box.current);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     return () => {
+      grown?.disconnect();
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };

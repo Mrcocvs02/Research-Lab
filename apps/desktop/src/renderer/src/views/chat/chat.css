@@ -54,6 +54,7 @@
   margin-bottom: 0;
 }
 .lab-chip {
+  position: relative; /* the hidden state text stays inside the chip */
   display: inline-flex;
   align-items: center;
   max-width: 100%;
@@ -342,4 +343,46 @@
 }
 .chat-citations p {
   margin: var(--space-1) 0 0;
+}
+.lab-chip[data-citation='check'] {
+  border-style: double;
+  border-width: 3px;
+  border-color: var(--warn);
+}
+.passage-card {
+  padding: var(--space-2) var(--space-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.passage-card p,
+.passage-card blockquote {
+  margin: 0 0 var(--space-1);
+}
+.passage-card__title {
+  font-weight: 600;
+}
+.passage-card__state,
+.passage-card__caution {
+  color: var(--text-muted);
+}
+.passage-card mark {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.chat-copy {
+  display: flex;
+  justify-content: flex-end;
+}
+.chat-sources__readable {
+  align-self: center;
+  margin-left: var(--space-2);
+  color: var(--warn);
+  font-size: 12px;
+}
+.chat-sources__doc {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-1) 0;
 }

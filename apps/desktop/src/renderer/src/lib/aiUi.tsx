@@ -1,4 +1,3 @@
-import type { Channels, ResponseOf } from '@rl/core';
 import { openTagManager } from './libraryIntent';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShortcut } from './keymap';
@@ -28,7 +27,8 @@ export interface SearchRequest {
   nonce: number;
 }
 /** The sources of a conversation (D-661). */
-type Scope = NonNullable<ResponseOf<Channels, 'chat:get'>['turns'][number]['scope']>;
+/** The same values as the scope of the contracts (not imported: this file is part of the first screen). */
+type Scope = { kind: 'library' } | { kind: 'project'; projectId: string } | { kind: 'folder'; folder: string } | { kind: 'docs'; docIds: string[] };
 export interface Navigation {
   /** `inbox` (new files) and `network` are the old names of `review` (files tab) and `map`, still accepted. */
   to: 'settings' | 'project' | 'inbox' | 'review' | 'library' | 'projects' | 'network' | 'map' | 'discover' | 'newLibrary';

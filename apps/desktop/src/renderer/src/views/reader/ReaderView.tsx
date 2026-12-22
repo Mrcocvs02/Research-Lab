@@ -292,7 +292,7 @@ export function ReaderView({ target, onClose, split }: Props) {
       if (!marks) return showText(t('reader.quote.missing'), 5000);
       setQuoteMark(marks);
       showText(t('reader.quote.marked'), 3000);
-      viewer.goTo(marks[0]!.page, marks[0]!.rects[0]?.y);
+      viewer.goTo(marks[0]!.page, marks[0]!.rects[0]?.y, marks[0]!.rects[0]?.x);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, target.nonce]);
@@ -300,9 +300,22 @@ export function ReaderView({ target, onClose, split }: Props) {
     quoteCurrent.current++;
     setQuoteMark(null);
   };
+  // A zoom moves the passage: bring it into view again.
+  useEffect(() => {
+    const first = quoteMark?.[0];
+    if (first) viewerRef.current?.goTo(first.page, first.rects[0]?.y, first.rects[0]?.x);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom.percent]);
+  // One layer per Escape: what is open above the pages (a popover, a dialog, the find field) goes first.
   useEffect(() => {
     if (!quoteMark) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setQuoteMark(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.rl-popover, [role="dialog"][aria-modal="true"]')) return;
+      if ((e.target as Element | null)?.closest?.('[data-testid="reader-find"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setQuoteMark(null);
+    };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [quoteMark]);
@@ -692,7 +705,8 @@ export function ReaderView({ target, onClose, split }: Props) {
     return at ? annotationAt(annotationsRef.current, at.page, at.x, at.y) : undefined;
   };
   const onPointerDown = (e: ReactPointerEvent) => {
-    dropQuoteMark();
+    // The scrollbar of the pages is how one reads around the passage: it keeps the mark.
+    if (e.target !== containerRef.current) dropQuoteMark();
     if ((e.button !== 0 && e.button !== 5) || (e.target as Element).closest('a')) return;
     const hit = hitAt(e);
     const crop = mref.current.ctx.tool === 'crop' && (e.buttons & 32) === 0;

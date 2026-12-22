@@ -31,3 +31,8 @@ export function parseLabLink(href: string): LabLink | null {
 export function labelNamesPage(label: string, page: number): boolean {
   return new RegExp(String.raw`(?:^|[^\p{L}])(?:p|pp|pg|pag|page|pages|pagina|pagine)\.?\s*${page}(?![0-9])`, 'iu').test(label);
 }
+
+/** A label without the page it names ("Smith 2016, p. 2" -> "Smith 2016"): for a quote found on another page. */
+export function stripPage(label: string): string {
+  return label.replace(/[\s,;:(]*(?<!\p{L})(?:p|pp|pg|pag|page|pages|pagina|pagine)\.?\s*[0-9]+(?:\s*[-–]\s*[0-9]+)?\)?/giu, '').trim() || label;
+}

@@ -900,3 +900,79 @@ describe('chat: sources and checked quotes', () => {
     await waitFor(() => expect(probe().reader).toMatchObject({ docId: D1, page: 9 }));
   });
 });
+
+describe('chat: the passage card, copying and the list of sources', () => {
+  const answer = `It says «a quoted passage number 7» [p. 7](lab://doc/${D1}?page=7).`;
+  const script = (a: ReturnType<typeof memoryAi>) =>
+    void (a.state.script = () => [
+      { type: 'text-delta', text: answer },
+      { type: 'citations', citations: [{ docId: D1, page: 7, quote: 'a quoted passage number 7', status: 'verified', caution: 'negation', context: 'This is not a quoted passage number 7 at all.' }] },
+      { type: 'done' },
+    ]);
+
+  it('shows the passage on focus, closes it with Escape, and says a negation is near', async () => {
+    setup({ tweak: script });
+    await ready();
+    await sendText('q');
+    await waitFor(() => expect(screen.getByTestId('turn-citations').querySelector('summary')!.textContent).toBe('1 to check'));
+    const chip = screen.getByTestId('lab-chip');
+    expect(chip.dataset['citation']).toBe('check');
+    expect(chip.textContent).toContain('to check');
+    fireEvent.focus(chip);
+    const card = await screen.findByTestId('passage-card');
+    expect(card.querySelector('mark')!.textContent).toBe('a quoted passage number 7');
+    expect(card.textContent).toContain('negation');
+    expect(chip.getAttribute('aria-describedby')).toBe(card.id);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('passage-card')).toBeNull();
+  });
+
+  it('copies an answer with the cite keys and warns of what to check', async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void written.push(t) } });
+    setup({ tweak: script, handlers: { 'bib:keys': () => ({ items: [{ docId: D1, key: 'rossi2020' }] }) } });
+    await ready();
+    await sendText('q');
+    fireEvent.click(await screen.findByTestId('turn-copy'));
+    fireEvent.click(await screen.findByTestId('copy-latex'));
+    await waitFor(() => expect(written).toEqual(["It says ``a quoted passage number 7'' \\cite[p.~7]{rossi2020}."]));
+    fireEvent.click(screen.getByTestId('turn-copy'));
+    fireEvent.click(await screen.findByTestId('copy-markdown'));
+    await waitFor(() => expect(written[1]).toBe(answer));
+  });
+
+  it('says how many sources can be read, and leaves one out from their list', async () => {
+    setup({
+      folders: ['alpha'],
+      tweak: (a) => (a.state.confirm = false),
+      handlers: { 'library:tree': () => ({ folders: [{ path: 'beta', total: 1 }] }), 'projects:list': () => ({ items: [{ id: 'p1', name: 'Both' }, { id: 'p2', name: 'Folder one', origin: 'folder' }] }), 'projects:get': () => ({ project: { id: 'p1', name: 'Both' }, members: [{ docId: D1 }, { docId: D2 }] }) },
+    });
+    await ready();
+    fireEvent.click(screen.getByTestId('chat-sources'));
+    await waitFor(() => expect(screen.getAllByTestId('source-option').map((e) => e.dataset['source'])).toEqual(['library', 'p-p1', 'f-beta']));
+    // The folder has nothing the AI may read.
+    await waitFor(() => expect((screen.getAllByTestId('source-option')[2] as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(screen.getAllByTestId('source-option')[1]!);
+    await waitFor(() => expect(screen.getByTestId('source-readable').textContent).toBe('1 of 2 documents readable'));
+    fireEvent.click(screen.getByTestId('chat-sources'));
+    fireEvent.click(await screen.findByTestId('source-documents'));
+    const boxes = screen.getAllByTestId('source-doc');
+    expect(boxes).toHaveLength(2);
+    fireEvent.click(boxes[1]!.querySelector('input')!);
+    await waitFor(() => expect(screen.getByTestId('chat-sources').textContent).toContain('1 chosen document'));
+    await sendText('one only');
+    await waitFor(() => expect(callsTo('chat:send')).toHaveLength(1));
+    expect(callsTo('chat:send')[0]).toMatchObject({ scope: { kind: 'docs', docIds: [D1] } });
+  });
+
+  it('does not attach a selection made into the sources as context too', async () => {
+    setup({ selection: [D1], tweak: (a) => (a.state.confirm = false), handlers: { 'library:tree': () => ({ folders: [] }), 'projects:list': () => ({ items: [] }) } });
+    await ready();
+    fireEvent.click(screen.getByTestId('chat-sources'));
+    await waitFor(() => expect(screen.getAllByTestId('source-option')).toHaveLength(2));
+    fireEvent.click(screen.getAllByTestId('source-option')[1]!);
+    expect(screen.queryByTestId('chat-context')).toBeNull();
+    await sendText('about them');
+    await waitFor(() => expect(callsTo('chat:send')[0]).toMatchObject({ scope: { kind: 'docs', docIds: [D1] }, contextDocIds: [] }));
+  });
+});

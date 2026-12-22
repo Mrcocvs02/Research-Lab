@@ -51,7 +51,16 @@
       "folders": "Cartelle",
       "search": "Cerca progetti e cartelle",
       "leftOut_one": "{{count}} documento del contesto non è tra le fonti ({{name}}) e non verrà inviato.",
-      "leftOut_other": "{{count}} documenti del contesto non sono tra le fonti ({{name}}) e non verranno inviati."
+      "leftOut_other": "{{count}} documenti del contesto non sono tra le fonti ({{name}}) e non verranno inviati.",
+      "archived": "progetto {{name}} (archiviato)",
+      "readable_one": "{{readable}} di {{count}} documento leggibile",
+      "readable_other": "{{readable}} di {{count}} documenti leggibili",
+      "noneReadable": "nessun documento leggibile",
+      "show_one": "Documento delle fonti ({{count}})",
+      "show_other": "Documenti delle fonti ({{count}})",
+      "documents": "Documenti delle fonti",
+      "back": "Torna all’elenco delle fonti",
+      "notReadable": "non leggibile: cartella non abilitata"
     },
     "citation": {
       "verified": "citazione verificata",
@@ -68,11 +77,27 @@
       "count_unquoted_other": "{{count}} rimandi senza citazione letterale.",
       "count_unavailable_one": "{{count}} non controllabile (testo non leggibile o fuori dalle fonti).",
       "count_unavailable_other": "{{count}} non controllabili (testo non leggibile o fuori dalle fonti).",
-      "explain": "Il controllo confronta le parole citate con il testo del documento; non dice se l’affermazione è corretta."
+      "explain": "Il controllo confronta le parole citate con il testo del documento; non dice se l’affermazione è corretta.",
+      "check": "da controllare",
+      "negation": "Vicino al passaggio c’è una negazione, o la citazione ne salta una: controlla il senso.",
+      "toCheck_one": "{{count}} da controllare",
+      "toCheck_other": "{{count}} da controllare"
     },
     "errors": {
       "emptyScope": "Nessun documento di queste fonti può essere letto da Claude. Cambia le fonti o abilita le cartelle nelle impostazioni.",
       "outOfScope": "Un documento del contesto non è tra le fonti della conversazione. Toglilo dal contesto o cambia le fonti."
+    },
+    "copy": {
+      "button": "Copia",
+      "latex": "Testo con \\cite",
+      "markdown": "Markdown",
+      "bibtex": "Voci BibTeX",
+      "noDocs": "La risposta non cita documenti.",
+      "done": "Copiato.",
+      "check_one": "{{count}} citazione da controllare.",
+      "check_other": "{{count}} citazioni da controllare.",
+      "entries_one": "Copiata {{count}} voce BibTeX.",
+      "entries_other": "Copiate {{count}} voci BibTeX."
     }
   }
 }

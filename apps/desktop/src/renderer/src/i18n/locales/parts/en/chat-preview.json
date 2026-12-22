@@ -11,7 +11,9 @@
       "introAgent": "Your message will be sent to the model {{model}}. While it answers, Claude may read documents of the folders below with its tools; each read is recorded in the log. You confirm once for this conversation.",
       "agentFolders": "Claude may read documents in these folders:",
       "note": "The send is recorded in the log of the AI settings.",
-      "send": "Send"
+      "send": "Send",
+      "sourcesLine_one": "Sources: {{name}} · {{readable}} of {{count}} document readable",
+      "sourcesLine_other": "Sources: {{name}} · {{readable}} of {{count}} documents readable"
     }
   }
 }

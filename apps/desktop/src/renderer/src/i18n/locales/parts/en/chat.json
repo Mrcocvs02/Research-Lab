@@ -51,7 +51,16 @@
       "folders": "Folders",
       "search": "Search projects and folders",
       "leftOut_one": "{{count}} context document is not among the sources ({{name}}) and will not be sent.",
-      "leftOut_other": "{{count}} context documents are not among the sources ({{name}}) and will not be sent."
+      "leftOut_other": "{{count}} context documents are not among the sources ({{name}}) and will not be sent.",
+      "archived": "project {{name}} (archived)",
+      "readable_one": "{{readable}} of {{count}} document readable",
+      "readable_other": "{{readable}} of {{count}} documents readable",
+      "noneReadable": "no readable document",
+      "show_one": "Document of the sources ({{count}})",
+      "show_other": "Documents of the sources ({{count}})",
+      "documents": "Documents of the sources",
+      "back": "Back to the list of sources",
+      "notReadable": "not readable: folder not enabled"
     },
     "citation": {
       "verified": "quote verified",
@@ -68,11 +77,27 @@
       "count_unquoted_other": "{{count}} links without a verbatim quote.",
       "count_unavailable_one": "{{count}} could not be checked (text not readable, or outside the sources).",
       "count_unavailable_other": "{{count}} could not be checked (text not readable, or outside the sources).",
-      "explain": "The check compares the quoted words with the text of the document; it does not say whether the claim is right."
+      "explain": "The check compares the quoted words with the text of the document; it does not say whether the claim is right.",
+      "check": "to check",
+      "negation": "There is a negation near the passage, or the quote leaves one out: check the meaning.",
+      "toCheck_one": "{{count}} to check",
+      "toCheck_other": "{{count}} to check"
     },
     "errors": {
       "emptyScope": "Claude may not read any document of these sources. Change the sources or enable the folders in Settings.",
       "outOfScope": "A context document is not among the sources of the conversation. Remove it from the context or change the sources."
+    },
+    "copy": {
+      "button": "Copy",
+      "latex": "Text with \\cite",
+      "markdown": "Markdown",
+      "bibtex": "BibTeX entries",
+      "noDocs": "The answer cites no document.",
+      "done": "Copied.",
+      "check_one": "{{count}} quote to check.",
+      "check_other": "{{count}} quotes to check.",
+      "entries_one": "{{count}} BibTeX entry copied.",
+      "entries_other": "{{count}} BibTeX entries copied."
     }
   }
 }

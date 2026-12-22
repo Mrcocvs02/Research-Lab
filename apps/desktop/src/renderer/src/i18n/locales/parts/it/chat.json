@@ -71,7 +71,8 @@
       "explain": "Il controllo confronta le parole citate con il testo del documento; non dice se l’affermazione è corretta."
     },
     "errors": {
-      "emptyScope": "Nessun documento di queste fonti può essere letto da Claude. Cambia le fonti o abilita le cartelle nelle impostazioni."
+      "emptyScope": "Nessun documento di queste fonti può essere letto da Claude. Cambia le fonti o abilita le cartelle nelle impostazioni.",
+      "outOfScope": "Un documento del contesto non è tra le fonti della conversazione. Toglilo dal contesto o cambia le fonti."
     }
   }
 }

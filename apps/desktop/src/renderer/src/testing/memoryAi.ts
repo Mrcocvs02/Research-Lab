@@ -112,7 +112,7 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       model: p.model,
       allowed,
       refused,
-      folders: [...new Set([...folders, ...(agent ? state.config.aiEnabledFolders : [])])],
+      folders: [...new Set([...folders, ...(agent ? (p.scope?.kind === 'folder' ? [p.scope.folder] : state.config.aiEnabledFolders) : [])])],
       approxInputTokens: allowed.length * 1000 + Math.ceil((p.promptChars ?? 0) / 4),
       estimatedUsd: allowed.length * 0.002,
       needsConfirmation: state.confirm && (allowed.length > 0 || (state.confirmNew && agent && !p.confirmedConversation)),
@@ -194,7 +194,7 @@ export function memoryAi(init: { config?: Partial<LibraryConfig>; docs?: Array<{
       if (state.tokenCap !== null && state.monthTokens >= state.tokenCap) throw new AppError('AI_TOKEN_CAP_REACHED', 'token cap', { monthTokens: state.monthTokens, tokenCap: state.tokenCap, estimatedTokens: 0 });
       if (state.oneTurn && state.activeTurn) throw new AppError('CONFLICT', 'Another answer is still being written', { reason: 'turn-running' });
       const wasConfirmed = Boolean(p.conversationId && state.confirmedConversations.has(p.conversationId));
-      const pv = preview({ purpose: p.mode === 'search' ? 'search' : 'chat', model: p.model, docIds: p.contextDocIds ?? [], promptChars: String(p.text).length, confirmedConversation: wasConfirmed });
+      const pv = preview({ purpose: p.mode === 'search' ? 'search' : 'chat', model: p.model, docIds: p.contextDocIds ?? [], promptChars: String(p.text).length, confirmedConversation: wasConfirmed, scope: p.scope });
       if (pv.needsConfirmation && !p.confirmed) throw new AppError('CONFLICT', 'confirmation needed', { reason: 'needs-confirmation', preview: pv });
       const n = state.counter++;
       const conversationId = p.conversationId ?? `conv-${n}`;

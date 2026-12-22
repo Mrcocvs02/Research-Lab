@@ -33,6 +33,7 @@ export type Banner =
   | { kind: 'offline' }
   | { kind: 'provider' }
   | { kind: 'emptyScope' }
+  | { kind: 'outOfScope' }
   | { kind: 'error'; error: unknown }
   | null;
 
@@ -63,10 +64,12 @@ export function applyEvent(turn: Turn, ev: ChatEvent): Turn {
 export interface Confirmed {
   model: string;
   docs: ReadonlySet<string>;
+  /** The folders the agent may read that the user has seen: wider sources ask again (D-665). */
+  folders: ReadonlySet<string>;
 }
-/** True when a send that needs a confirmation is already covered by the one given for this conversation: no new document, no refusal, same model. */
+/** True when a send that needs a confirmation is already covered by the one given for this conversation: no new document or folder, no refusal, same model. */
 export function coveredBy(c: Confirmed | null, preview: AiPreview, model: string): boolean {
-  return c !== null && c.model === model && preview.refused.length === 0 && !preview.overCap && preview.allowed.every((id) => c.docs.has(id));
+  return c !== null && c.model === model && preview.refused.length === 0 && !preview.overCap && preview.allowed.every((id) => c.docs.has(id)) && preview.folders.every((x) => c.folders.has(x));
 }
 
 /** After a cancel, how long to wait for the terminal event of main before unlocking the panel. */
@@ -237,7 +240,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
         if (err.code === 'CONFLICT' && err.details?.reason === 'needs-confirmation') {
           try {
             const given = err.details.preview as AiPreview | undefined;
-            const preview = given && Array.isArray(given.folders) ? given : await rl.invoke('ai:preview', { purpose: 'chat', model: req.model, docIds: req.contextDocIds, promptChars: req.text.length });
+            const preview = given && Array.isArray(given.folders) ? given : await rl.invoke('ai:preview', { purpose: 'chat', model: req.model, docIds: req.contextDocIds, promptChars: req.text.length, ...(req.scope ? { scope: req.scope } : {}) });
             // Nothing new since the confirmation of this conversation: the inline preview above the field was the notice.
             if (!confirmed && coveredBy(confirmedRef.current, preview, req.model)) return start(req, true);
             setHeld({ req, preview });
@@ -249,6 +252,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
         }
         if (err.code === 'CONFLICT' && err.details?.reason === 'turn-running') setBanner({ kind: 'turnRunning' });
         else if (err.code === 'INVALID_REQUEST' && err.details?.reason === 'empty-scope') setBanner({ kind: 'emptyScope' });
+        else if (err.code === 'INVALID_REQUEST' && err.details?.reason === 'out-of-scope') setBanner({ kind: 'outOfScope' });
         else if (err.code === 'AI_BUDGET_EXCEEDED') setBanner({ kind: 'overCap' });
         else if (err.code === 'AI_TOKEN_CAP_REACHED') setBanner({ kind: 'tokenCap', cap: Number(err.details?.tokenCap ?? 0), req });
         else if (err.code === 'AI_PROVIDER_ERROR') {
@@ -268,7 +272,7 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
       setBanner(null);
       if (req.contextDocIds.length > 0) {
         try {
-          const preview = await rl.invoke('ai:preview', { purpose: 'chat', model: req.model, docIds: req.contextDocIds, promptChars: req.text.length });
+          const preview = await rl.invoke('ai:preview', { purpose: 'chat', model: req.model, docIds: req.contextDocIds, promptChars: req.text.length, ...(req.scope ? { scope: req.scope } : {}) });
           if (preview.overCap) {
             setBanner({ kind: 'overCap' });
             return 'failed';
@@ -315,7 +319,9 @@ export function useChat(onStarted: (mode: 'chat' | 'search') => void) {
     const before = confirmedRef.current;
     const r = await start(held.req, true);
     // The confirmation covers what was shown, for the turns that follow in this conversation.
-    if (r === 'sent' && viewRef.current.key === key) setConfirmed({ model: held.req.model, docs: new Set([...(before?.model === held.req.model ? before.docs : []), ...held.preview.allowed]) });
+    if (r !== 'sent' || viewRef.current.key !== key) return;
+    const kept = before?.model === held.req.model ? before : null;
+    setConfirmed({ model: held.req.model, docs: new Set([...(kept?.docs ?? []), ...held.preview.allowed]), folders: new Set([...(kept?.folders ?? []), ...held.preview.folders]) });
   }, [held, setConfirmed, start]);
   const dismissHeld = useCallback(() => setHeld(null), []);
 

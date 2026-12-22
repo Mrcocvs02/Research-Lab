@@ -78,6 +78,8 @@ function BannerView({ banner, onSettings, onRetry }: { banner: NonNullable<Banne
   const text =
     banner.kind === 'emptyScope'
       ? t('chat.errors.emptyScope')
+      : banner.kind === 'outOfScope'
+        ? t('chat.errors.outOfScope')
       : banner.kind === 'turnRunning'
       ? t('chat.errors.turnRunning')
       : banner.kind === 'overCap'
@@ -214,6 +216,7 @@ export function ChatPanel() {
   const [detail, setDetail] = useState(false);
   const docKey = contextDocIds.join(',');
   const sizeBucket = Math.ceil(input.length / 200);
+  const sourcesKey = scopeKey(chat.scope);
   useEffect(() => {
     if (!inline) {
       setPv(null);
@@ -221,7 +224,7 @@ export function ChatPanel() {
     }
     let live = true;
     const id = setTimeout(() => {
-      rl.invoke('ai:preview', { purpose: 'chat', model: effectiveModel, docIds: docKey ? docKey.split(',') : [], promptChars: Math.max(input.length, 1) }).then(
+      rl.invoke('ai:preview', { purpose: 'chat', model: effectiveModel, docIds: docKey ? docKey.split(',') : [], promptChars: Math.max(input.length, 1), ...(scope ? { scope } : {}) }).then(
         (r) => live && setPv(r),
         () => live && setPv(null),
       );
@@ -231,9 +234,9 @@ export function ChatPanel() {
       clearTimeout(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inline, effectiveModel, docKey, sizeBucket]);
+  }, [inline, effectiveModel, docKey, sizeBucket, sourcesKey, version]);
   const newDocs = inline && pv ? pv.allowed.filter((id) => !inline.docs.has(id)) : [];
-  const asksAgain = inline !== null && pv !== null && (newDocs.length > 0 || inline.model !== effectiveModel || pv.refused.length > 0);
+  const asksAgain = inline !== null && pv !== null && (newDocs.length > 0 || inline.model !== effectiveModel || pv.refused.length > 0 || pv.folders.some((x) => !inline.folders.has(x)));
 
   const unavailable = chat.status !== null && !chat.status.available;
   const canSend = input.trim() !== '' && !chat.sending && !unavailable && effectiveModel !== '';

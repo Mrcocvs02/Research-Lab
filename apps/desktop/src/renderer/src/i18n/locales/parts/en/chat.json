@@ -71,7 +71,8 @@
       "explain": "The check compares the quoted words with the text of the document; it does not say whether the claim is right."
     },
     "errors": {
-      "emptyScope": "Claude may not read any document of these sources. Change the sources or enable the folders in Settings."
+      "emptyScope": "Claude may not read any document of these sources. Change the sources or enable the folders in Settings.",
+      "outOfScope": "A context document is not among the sources of the conversation. Remove it from the context or change the sources."
     }
   }
 }

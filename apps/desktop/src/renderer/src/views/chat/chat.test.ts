@@ -778,7 +778,9 @@ describe('chat: inline preview after the first confirmation (D-339, D-364)', () 
 
   it('coveredBy: any new document, any refusal, another model or the cap brings the dialog back', () => {
     const pv = (over: Record<string, unknown> = {}) => ({ model: 'm', allowed: ['a'], refused: [], folders: [], approxInputTokens: 1, estimatedUsd: 0, needsConfirmation: true, overCap: false, ...over }) as any;
-    const c = { model: 'm', docs: new Set(['a', 'b']) };
+    const c = { model: 'm', docs: new Set(['a', 'b']), folders: new Set(['alpha']) };
+    expect(coveredBy(c, pv({ folders: ['alpha'] }), 'm')).toBe(true);
+    expect(coveredBy(c, pv({ folders: ['alpha', 'beta'] }), 'm')).toBe(false);
     expect(coveredBy(c, pv(), 'm')).toBe(true);
     expect(coveredBy(c, pv({ allowed: [] }), 'm')).toBe(true);
     expect(coveredBy(c, pv({ allowed: ['a', 'z'] }), 'm')).toBe(false);
@@ -842,6 +844,28 @@ describe('chat: sources and checked quotes', () => {
     await ready();
     fireEvent.click(screen.getByTestId('ask'));
     await waitFor(() => expect(screen.getByTestId('chat-sources').textContent).toContain('project My Project'));
+  });
+
+  it('previews with the sources and asks again when they get wider', async () => {
+    setup({ handlers, folders: ['alpha', 'beta'], tweak: (a) => (a.state.confirmNew = true) });
+    await ready();
+    await pickSource('f-alpha');
+    await sendText('narrow');
+    fireEvent.click(await screen.findByTestId('preview-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('chat-cancel')).toBeNull());
+    await waitFor(() => expect(callsTo('ai:preview').length).toBeGreaterThan(0));
+    await waitFor(() => expect(callsTo('ai:preview').at(-1)).toMatchObject({ scope: { kind: 'folder', folder: 'alpha' } }));
+    expect(screen.queryByTestId('chat-inline-preview')?.hasAttribute('data-asks') ?? false).toBe(false);
+    await pickSource('library');
+    await waitFor(() => expect(screen.getByTestId('chat-inline-preview').hasAttribute('data-asks')).toBe(true));
+    expect(callsTo('ai:preview').at(-1)).not.toHaveProperty('scope');
+  });
+
+  it('says so when a context document is outside the sources', async () => {
+    setup({ tweak: (a) => (a.state.sendError = new AppError('INVALID_REQUEST', 'out', { reason: 'out-of-scope' })) });
+    await ready();
+    await sendText('hi');
+    await waitFor(() => expect(screen.getByTestId('chat-banner').dataset['kind']).toBe('outOfScope'));
   });
 
   it('says so when no document of the sources may be read', async () => {

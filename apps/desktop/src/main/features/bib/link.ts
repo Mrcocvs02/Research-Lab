@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { ExportTarget, isInsideLibrary } from '../../export/target.js';
 import type { MainServices } from '../../ipc/handlers/services.js';
 import type { LibraryRuntime } from '../../library/library-runtime.js';
-import { bibtexFile, GENERATED_LINE } from './bibtex-write.js';
+import { bibtexFile, GENERATED_LINE, safeKey } from './bibtex-write.js';
 import { freeKey, newKey } from './keys.js';
 import { KeyedQueue } from '../../keyed-queue.js';
 
@@ -48,6 +48,12 @@ async function assignKeys(rt: LibraryRuntime, ids: readonly string[]): Promise<A
     out.push({ doc: saved, key: saved.citeKey ?? key });
   }
   return out;
+}
+
+/** The keys as the .bib files write them (D-673): the same assignment and the same cleaning. */
+export async function citeKeys(s: MainServices, docIds: readonly string[]): Promise<{ items: Array<{ docId: string; key: string }> }> {
+  const rt = await s.runtime.require();
+  return { items: (await withKeys(rt, docIds)).map((x) => ({ docId: x.doc.id, key: safeKey(x.key) })) };
 }
 
 async function render(rt: LibraryRuntime, ids: readonly string[]): Promise<{ text: string; count: number }> {

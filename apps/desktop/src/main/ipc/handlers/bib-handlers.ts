@@ -17,6 +17,7 @@ export const bibHandlers = (s: MainServices): DomainHandlers<'bib'> => ({
     return (await linking()).manage(s, r);
   },
   'bib:copy': async (r) => (await linking()).copyBib(s, r),
+  'bib:keys': async (r) => (await linking()).citeKeys(s, r.docIds),
   'bib:export': async (r) => (await refs()).exportRefs(s, r, async (ids) => (await (await linking()).withKeys(await s.runtime.require(), ids)).map((x) => ({ doc: x.doc, key: x.key }))),
   'bib:saveText': async (r) => (await refs()).saveText(s, r),
   'bib:prismaGet': async (r) => (await prisma()).getPrisma(s, r.projectId),

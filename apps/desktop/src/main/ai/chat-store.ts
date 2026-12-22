@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { AI_LIMITS, AppError, chatTurnSchema, documentIdSchema, isoDateSchema, itemIdSchema } from '@rl/core';
+import { AI_LIMITS, AppError, chatScopeSchema, chatTurnSchema, documentIdSchema, isoDateSchema, itemIdSchema } from '@rl/core';
 import { atomicWriteFile } from '@rl/core/node';
 import { KeyedQueue } from '../keyed-queue.js';
 
@@ -14,7 +14,7 @@ export type ChatTurn = z.infer<typeof storedTurnSchema>;
 
 const MAX_CONVERSATION_BYTES = 8 * 1024 * 1024;
 const INDEX_FILE = '.index.json';
-const summarySchema = z.object({ id: itemIdSchema, title: z.string(), mode: z.enum(['chat', 'search']), updatedAt: isoDateSchema, turns: z.number().int().nonnegative() });
+const summarySchema = z.object({ id: itemIdSchema, title: z.string(), mode: z.enum(['chat', 'search']), updatedAt: isoDateSchema, turns: z.number().int().nonnegative(), scope: chatScopeSchema.optional() });
 /** `summary` is null for a file that could not be read (kept so it is not parsed again until it changes). */
 const indexSchema = z.record(z.string(), z.object({ size: z.number(), mtimeMs: z.number(), summary: summarySchema.nullable() }));
 type IndexEntries = z.infer<typeof indexSchema>;
@@ -41,6 +41,7 @@ export interface ConversationSummary {
   mode: 'chat' | 'search';
   updatedAt: string;
   turns: number;
+  scope?: z.output<typeof chatScopeSchema> | undefined;
 }
 
 /** A title from the first message: one line, at most 60 characters. */
@@ -139,7 +140,7 @@ export class ChatStore {
       const r = await this.read(id).catch(() => ({ state: 'bad' as const }));
       entries[id] =
         r.state === 'ok'
-          ? { size: st.size, mtimeMs: st.mtimeMs, summary: { id: r.conversation.id, title: r.conversation.title, mode: r.conversation.mode, updatedAt: r.conversation.updatedAt, turns: r.conversation.turns.length } }
+          ? { size: st.size, mtimeMs: st.mtimeMs, summary: { id: r.conversation.id, title: r.conversation.title, mode: r.conversation.mode, updatedAt: r.conversation.updatedAt, turns: r.conversation.turns.length, scope: r.conversation.turns.findLast((x) => x.role === 'user')?.scope } }
           : { size: st.size, mtimeMs: st.mtimeMs, summary: null };
     }
     if (changed) await atomicWriteFile(path.join(this.dir, INDEX_FILE), `${JSON.stringify(entries)}

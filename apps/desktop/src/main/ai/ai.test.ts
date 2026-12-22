@@ -138,6 +138,14 @@ describe('ai:preview', () => {
     expect(ok(await ask()).folders).toEqual(['open', 'closed']);
     expect(ok(await ask({ kind: 'docs', docIds: [hex(2)] })).folders).toEqual(['closed']);
   });
+  it('says which documents of the sources may be read, and counts many sources at once (D-672)', async () => {
+    const scope = { kind: 'docs', docIds: [hex(1), hex(2)] };
+    const p = ok(await harness()('ai:preview', { purpose: 'chat', model: 'claude-haiku-5-5', docIds: [], promptChars: 10, scope }));
+    expect(p.sources).toMatchObject({ total: 2, readable: 1 });
+    expect(p.sources.docs).toEqual(expect.arrayContaining([{ docId: hex(1), readable: true }, { docId: hex(2), readable: false, reason: 'folder-not-enabled' }]));
+    const c = ok(await harness()('ai:sourceCounts', { scopes: [{ kind: 'folder', folder: 'closed' }, scope, { kind: 'project', projectId: 'nope' }] }));
+    expect(c.counts).toEqual([expect.objectContaining({ readable: 0 }), { total: 2, readable: 1 }, { total: 0, readable: 0 }]);
+  });
   const preview = (call: ReturnType<typeof harness>, over: Record<string, unknown> = {}) => call('ai:preview', { purpose: 'chat', model: 'claude-haiku-5-5', docIds: [hex(1), hex(2), hex(99)], promptChars: 400, ...over });
 
   it('splits allowed from refused with reasons, and does the token and price math', async () => {

@@ -84,6 +84,8 @@ export const chatConversationSummarySchema = z.object({
   mode: z.enum(['chat', 'search']).default('chat'),
   updatedAt: isoDateSchema,
   turns: z.number().int().nonnegative(),
+  /** Sources of the last question; absent: the whole library. */
+  scope: chatScopeSchema.optional(),
 });
 
 /**

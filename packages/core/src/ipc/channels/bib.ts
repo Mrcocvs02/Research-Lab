@@ -79,6 +79,8 @@ export const bibChannels = defineChannels('bib', {
   },
   /** BibTeX of a project or of documents, to the clipboard (D-436). */
   copy: { request: z.object({ projectId: pid.optional(), docIds: z.array(z.string().max(32)).max(5000).optional() }), response: reply<{ count: number }>() },
+  /** The cite keys of documents, the ones of the .bib files; a document that has none gets one now (D-673). Unknown ids are left out. */
+  keys: { request: z.object({ docIds: z.array(z.string().max(32)).max(500) }), response: reply<{ items: Array<{ docId: string; key: string }> }>() },
   /**
    * References of an export selection to a file in a folder chosen with `dialog:chooseFolder` (purpose `export-destination`):
    * BibTeX, RIS or CSL JSON, keys by the schema of the library (Z2). The file name is the base of `fileName` plus the extension of the format.

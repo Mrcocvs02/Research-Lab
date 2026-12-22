@@ -82,6 +82,17 @@ export const aiPreviewSchema = z.object({
   needsConfirmation: z.boolean(),
   /** The send would go over the monthly cap: it will be refused. */
   overCap: z.boolean(),
+  /**
+   * With limited sources (D-672): the documents of the sources that are not missing, and which of them the AI may read.
+   * `docs` is capped at AI_LIMITS.scopeDocs; `total` and `readable` count them all.
+   */
+  sources: z
+    .object({
+      total: z.number().int().nonnegative(),
+      readable: z.number().int().nonnegative(),
+      docs: z.array(z.object({ docId: documentIdSchema, readable: z.boolean(), reason: z.enum(['folder-not-enabled']).optional() })).max(AI_LIMITS.scopeDocs),
+    })
+    .optional(),
 });
 
 export const aiSendViewSchema = z.object({
@@ -114,6 +125,11 @@ export const aiChannels = defineChannels('ai', {
       scope: chatScopeSchema.optional(),
     }),
     response: aiPreviewSchema,
+  },
+  /** How many documents each set of sources has, and how many of them the AI may read (D-672), in the order asked. */
+  sourceCounts: {
+    request: z.object({ scopes: z.array(chatScopeSchema).max(2000) }),
+    response: z.object({ counts: z.array(z.object({ total: z.number().int().nonnegative(), readable: z.number().int().nonnegative() })) }),
   },
   /** Spending of the active library in a month (`YYYY-MM`, default: this month), from the local AI-send log. */
   usage: {

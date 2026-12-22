@@ -128,6 +128,8 @@ export interface PreviewInput {
   conversationConfirmed?: boolean;
   /** Chat with limited sources (D-661): the folders of those documents, the only ones the agent may read. */
   sourceFolders?: readonly string[];
+  /** And the summary of the sources the preview shows (D-672). */
+  sources?: AiPreview['sources'];
 }
 
 /** What a send would include and cost, with the confirmation and cap rules of the library. Spends and sends nothing. */
@@ -158,6 +160,7 @@ export async function computePreview(s: MainServices, ctx: AiCtx, input: Preview
       estimatedUsd: est.usd,
       needsConfirmation,
       overCap,
+      ...(input.sources ? { sources: input.sources } : {}),
     },
   };
 }
@@ -278,9 +281,15 @@ const foldersOf = (docs: readonly DocumentRecord[]): string[] => [...new Set(doc
 /** Sources, history and the check of quotes: loaded at the first chat, not at start. */
 const chatSources = () => import('./chat-sources.js');
 
-/** The folders a chat with these sources may read, for its preview; undefined: every enabled folder. */
-export const scopeFolders = async (ctx: AiCtx, scope: ChatScope | undefined): Promise<string[] | undefined> =>
-  scope && scope.kind !== 'library' ? foldersOf(await (await chatSources()).resolveScope(ctx.rt, ctx.cfg, scope)) : undefined;
+/** What a preview says of these sources: the folders that may be read and the documents (D-665, D-672). Empty for the library. */
+export async function scopePreview(ctx: AiCtx, scope: ChatScope | undefined): Promise<Pick<PreviewInput, 'sourceFolders' | 'sources'>> {
+  if (!scope || scope.kind === 'library') return {};
+  const { scopeDocuments, describeSources } = await chatSources();
+  const all = await scopeDocuments(ctx.rt, scope);
+  return { sourceFolders: foldersOf(all.filter((d) => aiVisible(d.path, ctx.cfg))), sources: describeSources(ctx.cfg, all) };
+}
+
+export const countSources = async (ctx: AiCtx, scopes: readonly ChatScope[]): Promise<Array<{ total: number; readable: number }>> => (await chatSources()).countSources(ctx.rt, ctx.cfg, scopes);
 
 /** Fixed instruction put before the request of an advanced search (plan §5, "Ricerca a due livelli"). */
 export const SEARCH_INSTRUCTION =
@@ -327,8 +336,9 @@ async function prepareTurn(s: MainServices, ctx: AiCtx, input: SendInput, turnId
   if (!av.available || !provider) throw providerError(av);
   // The sources of this turn (D-661), resolved now.
   const scope = input.scope && input.scope.kind !== 'library' ? input.scope : undefined;
-  const { resolveScope, sourcesBlock, allowedHistory, confirmedFoldersAfter, SOURCES_LISTED } = await chatSources();
-  const sources = scope ? await resolveScope(rt, cfg, scope) : undefined;
+  const { scopeDocuments, describeSources, sourcesBlock, allowedHistory, confirmedFoldersAfter, SOURCES_LISTED } = await chatSources();
+  const all = scope ? await scopeDocuments(rt, scope) : undefined;
+  const sources = all?.filter((d) => aiVisible(d.path, cfg));
   if (sources?.length === 0) throw new AppError('INVALID_REQUEST', 'No document of these sources may be read', { reason: 'empty-scope' });
   const sourceIds = sources ? new Set<string>(sources.map((d) => d.id)) : undefined;
   const sourceFolders = sources && foldersOf(sources);
@@ -343,6 +353,7 @@ async function prepareTurn(s: MainServices, ctx: AiCtx, input: SendInput, turnId
     promptChars: input.text.length + (sources && sources.length <= SOURCES_LISTED ? sourcesBlock(sources).length : 0),
     conversationConfirmed: wasConfirmed,
     ...(sourceFolders ? { sourceFolders } : {}),
+    ...(all ? { sources: describeSources(cfg, all) } : {}),
   });
   const notEnabled = docs.refused.filter((r) => r.reason === 'folder-not-enabled').map((r) => r.docId);
   if (notEnabled.length > 0) throw new AppError('FOLDER_NOT_AI_ENABLED', 'Some documents are in folders not enabled for AI', { docIds: notEnabled });

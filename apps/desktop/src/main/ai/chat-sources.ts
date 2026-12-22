@@ -3,7 +3,7 @@
  * confirmations cover (D-665) and the check of the quotes of its answer (D-662).
  */
 import { aiVisible, folderOf, inEnabledFolder } from '@rl/ai';
-import { AppError, citedLinks, documentIdSchema, type ChatMessage, type DocumentId, type DocumentRecord, type LibraryConfig } from '@rl/core';
+import { AI_LIMITS, AppError, citedLinks, documentIdSchema, type AiPreview, type ChatMessage, type DocumentId, type DocumentRecord, type LibraryConfig } from '@rl/core';
 import type { LibraryRuntime } from '../library/library-runtime.js';
 import type { ChatTurn } from './chat-store.js';
 import { clip, stripMarkers, type ChatScope } from './service.js';
@@ -15,25 +15,52 @@ const HISTORY_TURNS = 20;
 /** A set of sources up to this size is listed to the model (id, title, year). */
 export const SOURCES_LISTED = 50;
 
+/** The documents of a set of sources that are not missing, whether the AI may read them or not. */
+function sourceFilter(scope: Exclude<ChatScope, { kind: 'library' }>, projects: ReadonlyMap<string, readonly string[]>): (d: DocumentRecord) => boolean {
+  if (scope.kind === 'folder') return (d) => [d.path, ...d.aliasPaths].some((p) => inEnabledFolder(p, [scope.folder]));
+  const set = new Set(scope.kind === 'docs' ? scope.docIds : projects.get(scope.projectId));
+  return (d) => set.has(d.id);
+}
+
+async function membersOf(rt: LibraryRuntime, scopes: readonly ChatScope[], strict: boolean): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const s of scopes) {
+    if (s.kind !== 'project' || out.has(s.projectId)) continue;
+    const project = await rt.store.projects.get(s.projectId);
+    if (!project && strict) throw new AppError('NOT_FOUND', 'Unknown project');
+    out.set(s.projectId, project?.members.map((m) => m.docId) ?? []);
+  }
+  return out;
+}
+
+export async function scopeDocuments(rt: LibraryRuntime, scope: Exclude<ChatScope, { kind: 'library' }>): Promise<DocumentRecord[]> {
+  const wanted = sourceFilter(scope, await membersOf(rt, [scope], true));
+  return (await rt.store.documents.list()).filter((d) => !d.missing && wanted(d));
+}
+
 /**
  * The documents a conversation is limited to (D-661), resolved now: those of the project, the folder (sub-folders and other
  * paths of a copy included) or the list, intersected with what the AI may read.
  */
 export async function resolveScope(rt: LibraryRuntime, cfg: LibraryConfig, scope: Exclude<ChatScope, { kind: 'library' }>): Promise<DocumentRecord[]> {
-  let wanted: (d: DocumentRecord) => boolean;
-  if (scope.kind === 'folder') wanted = (d) => [d.path, ...d.aliasPaths].some((p) => inEnabledFolder(p, [scope.folder]));
-  else {
-    let ids: readonly string[];
-    if (scope.kind === 'docs') ids = scope.docIds;
-    else {
-      const project = await rt.store.projects.get(scope.projectId);
-      if (!project) throw new AppError('NOT_FOUND', 'Unknown project');
-      ids = project.members.map((m) => m.docId);
-    }
-    const set = new Set(ids);
-    wanted = (d) => set.has(d.id);
-  }
-  return (await rt.store.documents.list()).filter((d) => !d.missing && wanted(d) && aiVisible(d.path, cfg));
+  return (await scopeDocuments(rt, scope)).filter((d) => aiVisible(d.path, cfg));
+}
+
+/** What the preview says of the sources (D-672): all their documents, and which of them may be read. */
+export function describeSources(cfg: LibraryConfig, docs: readonly DocumentRecord[]): NonNullable<AiPreview['sources']> {
+  const rows = docs.map((d) => (aiVisible(d.path, cfg) ? { docId: d.id, readable: true } : { docId: d.id, readable: false, reason: 'folder-not-enabled' as const }));
+  return { total: rows.length, readable: rows.filter((r) => r.readable).length, docs: rows.slice(0, AI_LIMITS.scopeDocs) };
+}
+
+/** The counts of many sets of sources with one reading of the library (the rows of the picker). */
+export async function countSources(rt: LibraryRuntime, cfg: LibraryConfig, scopes: readonly ChatScope[]): Promise<Array<{ total: number; readable: number }>> {
+  const projects = await membersOf(rt, scopes, false);
+  const present = (await rt.store.documents.list()).filter((d) => !d.missing).map((d) => ({ d, readable: aiVisible(d.path, cfg) }));
+  return scopes.map((s) => {
+    const wanted = s.kind === 'library' ? () => true : sourceFilter(s, projects);
+    const docs = present.filter((x) => wanted(x.d));
+    return { total: docs.length, readable: docs.filter((x) => x.readable).length };
+  });
 }
 
 /** The list of the sources as DATA, when it is short enough to help the model. */

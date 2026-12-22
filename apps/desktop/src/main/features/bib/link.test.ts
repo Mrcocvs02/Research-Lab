@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultLibraryConfig, documentRecordSchema, projectSchema, type DocumentRecord, type Project } from '@rl/core';
 import type { MainServices } from '../../ipc/handlers/services.js';
 import { GENERATED_LINE } from './bibtex-write.js';
-import { copyBib, manage, sync } from './link.js';
+import { citeKeys, copyBib, manage, sync } from './link.js';
 
 // Synthetic library in memory; the export folder is a real temporary folder outside the library root.
 
@@ -115,6 +115,14 @@ describe('the managed .bib file', () => {
     await mkdir(inside);
     await expect(manage(s, { projectId: 'proj', op: 'link', destination: inside, fileName: 'a.bib' })).rejects.toMatchObject({ details: { reason: 'inside-library' } });
     expect(projects.get('proj')!.bibLink).toBeUndefined();
+  });
+
+  it('gives the keys the .bib writes, and leaves unknown ids out (D-673)', async () => {
+    await link();
+    const file = await readFile(path.join(out, 'refs.bib'), 'utf8');
+    const { items } = await citeKeys(s, [...projects.get('proj')!.members.map((m) => m.docId), '0000000000000000']);
+    expect(items).toHaveLength(2);
+    for (const x of items) expect(file).toContain(`{${x.key},`);
   });
 
   it('copies BibTeX of documents to the clipboard and refuses nothing to copy', async () => {

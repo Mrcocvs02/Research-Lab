@@ -2,9 +2,9 @@
 
 > Passaggio di consegne: vedi `docs/HANDOFF.md`.
 
-- **Fase:** 8 completa, tag `phase-8` creato. Tag pubblicati: `phase-0`..`phase-3`, `phase-6`, `phase-7`, `phase-8`; `phase-4` e `phase-5` senza tag. Versioni 1.0, 1.1.0 (tag `v1.1.0`) e 1.2.0 (tag `v1.2.0`) rilasciate; 1.3.0 (tag `v1.3.0`) rilasciata; 1.4.0 (`ed375eb`, tag `v1.4.0`) rilasciata; versione **1.5.0** impostata (commit `c3b2143`), tag `v1.5.0` pubblicato.
+- **Fase:** 8 completa, tag `phase-8` creato. Tag pubblicati: `phase-0`..`phase-3`, `phase-6`, `phase-7`, `phase-8`; `phase-4` e `phase-5` senza tag. Versioni 1.0, 1.1.0 (tag `v1.1.0`) e 1.2.0 (tag `v1.2.0`) rilasciate; 1.3.0 (tag `v1.3.0`) rilasciata; 1.4.0 (`ed375eb`, tag `v1.4.0`) rilasciata; 1.5.0 (`c3b2143`, tag `v1.5.0`) rilasciata; versione **1.5.1** impostata, installer costruito.
 - **Onda:** onda 15 (2026-11-20/21, D-516..D-562, design §20 di `docs/design/ARCHITETTURA-UI.md`) fatta e unita su `main`; onda 15b (2026-11-21, D-563..D-576) unita su `main` e rilasciata con la 1.4.0. Onda 14 (D-492..D-510) e lavoro dopo la 1.1.0 (D-511..D-514) sotto. Nessun lavoro di ondata in corso.
-- **Dopo la 1.5.0** (2026-12-22, D-677, D-678), su `main`, **non nell'installer 1.5.0**: citazioni con simboli LaTeX e a cavallo di pagina con il numero in mezzo; «Trova collegamenti» senza i tag di cartella. Test mirati 442/442, typecheck, build e tetti a posto.
+- **Versione 1.5.1** (2026-12-22, D-677, D-678): citazioni con simboli LaTeX e a cavallo di pagina con il numero in mezzo; «Trova collegamenti» senza i tag di cartella. Test mirati 442/442, typecheck, build e tetti a posto.
 - **Versione 1.5.0** (2026-12-22, D-577..D-676): onde 16, 16b e 16c (TAGGING-V2), più:
   - Rete completa: gruppi solo dagli archi, trascinamento, tastiera, catena più breve (D-598..D-626); slider della soglia dei legami (D-640..D-644, D-649, D-653..D-655).
   - Progetti, Annulla/Ripeti, rinomina dei tag, una sola cronologia, file non leggibili, vocabolario (D-630..D-637).
@@ -24,7 +24,7 @@
   - T3: rete nel worker del grafo con cache e annullamento, `graph:network`, pesi nell'indice, impostazione `graph.paperNetwork`; finestra dei lavori AI su Sonnet per i tag.
   - Test: solo unitari dei file toccati e `graph-perf` (2000 paper, 57 ms di ritardo massimo del main, 8 ms dalla cache). E2e NON eseguiti (RAM libera < 3 GB): `tag-network.spec.ts` nuovo e `ai-review.spec.ts` da provare nell'onda C.
   - Aperti per l'onda B: la Mappa riceve anche gli archi weak (serve vista d'insieme strong + moderate e weak attorno al selezionato); barra di progresso e Annulla della rete; controllo per `graph.paperNetwork`; peso del tag a mano; filtro di peso minimo; anteprima dell'importatore; limite di 20 nella scelta parziale dei tag nuovi.
-- **HEAD:** vedi `git log`. Ultima versione: 1.5.0 (`c3b2143`, tag `v1.5.0`); installer `apps/desktop/release/ResearchLab-Setup-1.5.0.exe` (non provato con installazione).
+- **HEAD:** vedi `git log`. Ultima versione: 1.5.1; installer `apps/desktop/release/ResearchLab-Setup-1.5.1.exe` (non provato con installazione).
 
 - **Fatto** (onda 14):
   - Sorprendimi salta i collegamenti già noti; Discover riduce i classici, visibili con "Includi classici" (D-492).

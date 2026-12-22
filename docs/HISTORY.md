@@ -142,4 +142,4 @@ Sintesi per fasi e onde; i dettagli stanno in git, `DECISIONS.md` e `STATUS.md`.
 ## 2026-12-22
 - Fonti della chat e citazioni controllate (D-661..D-668); due revisioni avversarie, 28 rilievi, tutti corretti tranne uno minore lasciato com'è (D-669..D-676).
 - Versione **1.5.0** (commit `c3b2143`), installer costruito, tag `v1.5.0` pubblicato.
-- Dopo la 1.5.0: simboli LaTeX e numeri di pagina nelle citazioni (D-677), «Trova collegamenti» senza cartelle (D-678).
+- Versione **1.5.1**, installer costruito: simboli LaTeX e numeri di pagina nelle citazioni (D-677), «Trova collegamenti» senza cartelle (D-678).

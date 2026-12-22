@@ -5,8 +5,7 @@ Questo file serve a riprendere il lavoro su Research Lab da una chat nuova di Cl
 
 ## Ripresa (2026-12-22) — leggere per primo
 
-- **Versione 1.5.0** (commit `c3b2143`, tag `v1.5.0`, installer `apps/desktop/release/ResearchLab-Setup-1.5.0.exe`). Contenuto, test e punti aperti in `docs/STATUS.md`. `release/win-unpacked` contiene la build di PROVA: non distribuirla.
-- Dopo la 1.5.0, su `main` e non nell'installer: D-677, D-678.
+- **Versione 1.5.1** (installer `apps/desktop/release/ResearchLab-Setup-1.5.1.exe`): la 1.5.0 (`c3b2143`, tag `v1.5.0`) più D-677, D-678. Contenuto, test e punti aperti in `docs/STATUS.md`.
 - Nessun lavoro in corso, nessun ramo da unire.
 - **Prossimi passi:** l'utente prova la chat con Claude vero su un progetto e segnala le citazioni date per «non trovate» a torto; suite e2e completa quando c'è RAM libera.
 

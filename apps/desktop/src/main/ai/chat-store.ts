@@ -22,6 +22,8 @@ const conversationFileSchema = z.object({
   mode: z.enum(['chat', 'search']).default('chat'),
   /** The user confirmed the sends of this conversation (D-227). Files written before: not confirmed. */
   confirmed: z.boolean().default(false),
+  /** Set when every confirmation was for a send limited to some sources: the folders it listed (D-665). Absent: not limited. */
+  confirmedFolders: z.array(z.string()).optional(),
   createdAt: isoDateSchema,
   updatedAt: isoDateSchema,
   turns: z.array(chatTurnSchema).max(10_000),

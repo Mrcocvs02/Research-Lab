@@ -163,6 +163,7 @@ export function createMockAiProvider(script: MockScript = {}): AiProviderEx {
       const calls = demo ? [] : [...(script.toolCalls ?? []), ...parseToolDirectives(last)];
       let n = 0;
       let foundId: string | undefined;
+      let readPages: Array<{ page: number; text: string }> = [];
       const runCall = async function* (call: { name: string; input: unknown }): AsyncGenerator<ChatEvent> {
         const id = `mock-tool-${++n}`;
         yield { type: 'tool-call', id, name: call.name, input: call.input };
@@ -175,6 +176,7 @@ export function createMockAiProvider(script: MockScript = {}): AiProviderEx {
           const result = await spec.run(call.input, request.signal ? { signal: request.signal } : {});
           const items = isToolResult(result) ? (result.data as { items?: Array<{ id?: string }> } | null)?.items : undefined;
           foundId ??= items?.[0]?.id;
+          if (call.name === 'read_pages' && isToolResult(result)) readPages = (result.data as { pages?: typeof readPages } | null)?.pages ?? [];
           yield { type: 'tool-result', id, name: call.name, ok: true, summary: isToolResult(result) ? result.summary : 'Done' };
         } catch (e) {
           const err = AppError.from(e);
@@ -195,7 +197,16 @@ export function createMockAiProvider(script: MockScript = {}): AiProviderEx {
         const word = own.replace(/<<<DATA[\s\S]*?DATA>>>/g, ' ').match(/[\p{L}\p{N}]{4,}/gu)?.sort((a, b) => b.length - a.length)[0] ?? 'paper';
         yield* runCall({ name: 'search_library', input: { query: word } });
         const id = last.match(/<<<DATA document\r?\nid: ([0-9a-f]{16})/)?.[1] ?? foundId;
-        chunkList = [id ? `Here is the paper: [Source](lab://doc/${id}?page=1). ` : 'I found nothing relevant. ', 'This is a mock answer.'];
+        // A real quote from the pages given with the message, else from the first page read now.
+        let pages = [...last.matchAll(/^\[page (\d+)[^\]\n]*\]\n([\s\S]*?)(?=\n\[page |\nDATA>>>)/gm)].map((m) => ({ page: Number(m[1]), text: m[2]! }));
+        if (id && !last.includes('<<<DATA document')) {
+          yield* runCall({ name: 'read_pages', input: { docId: id, pages: [1] } });
+          pages = readPages;
+        }
+        const from = pages.find((p) => p.text.trim().length >= 40);
+        const quote = from?.text.replace(/[«»]/g, ' ').trim().split(/\s+/).slice(0, 10).join(' ');
+        const link = quote ? `«${quote}» [p. ${from!.page}](lab://doc/${id}?page=${from!.page})` : `[Source](lab://doc/${id}?page=1)`;
+        chunkList = [id ? `Here is the paper: ${link}. ` : 'I found nothing relevant. ', 'This is a mock answer.'];
       }
       for (const text of chunkList) {
         if (script.delayMs) await abortableSleep(script.delayMs, request.signal);

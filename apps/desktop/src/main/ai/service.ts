@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { approxTokens, buildSystemPrompt, createLibraryTools, estimateCostFromModels, folderOf, aiVisible, isToolResult, usdFor, type AiProviderEx, type TokenUsageWithCost } from '@rl/ai';
+import { approxTokens, buildSystemPrompt, createLibraryTools, estimateCostFromModels, folderOf, aiVisible, isToolResult, usdFor, inEnabledFolder, type AiProviderEx, type TokenUsageWithCost } from '@rl/ai';
 import {
   AppError,
+  citedLinks,
   documentIdSchema,
   type ChatMessage,
   type DocumentId,
@@ -11,10 +12,11 @@ import {
   type ToolSpec,
 } from '@rl/core';
 import type { z } from 'zod';
-import type { aiPreviewSchema, aiStatusSchema, chatCardSchema } from '@rl/core';
+import type { aiPreviewSchema, aiStatusSchema, chatCardSchema, chatScopeSchema } from '@rl/core';
 import type { LibraryRuntime } from '../library/library-runtime.js';
 import type { MainServices } from '../ipc/handlers/services.js';
 import { ChatStore, titleFrom, type ChatTurn } from './chat-store.js';
+import { checkCitations, type ChatCitation } from './citations.js';
 import { ensureGuide } from './guide-files.js';
 import { createToolsHost } from './tools-host.js';
 import { assertTokenCap, noteSend } from './token-cap.js';
@@ -23,6 +25,7 @@ import { monthOf, summariseUsage, type UsageSummary } from './usage.js';
 export type AiPreview = z.infer<typeof aiPreviewSchema>;
 export type AiStatus = z.infer<typeof aiStatusSchema>;
 type Card = z.infer<typeof chatCardSchema>;
+export type ChatScope = z.infer<typeof chatScopeSchema>;
 
 /**
  * Size of what one context document adds to a message, in characters: metadata (about 600) plus the first pages (at most
@@ -35,6 +38,8 @@ export const CONTEXT_DOC_CHARS = CONTEXT_META_CHARS + CONTEXT_PAGES_CHARS;
 const CONTEXT_PAGE_CHARS = 4000;
 /** Turns of the conversation sent back as history, at most. */
 const HISTORY_TURNS = 20;
+/** A set of sources up to this size is listed to the model (id, title, year). */
+const SOURCES_LISTED = 50;
 /** Text deltas of a turn are sent to the renderer in batches of this many milliseconds. */
 export const DELTA_COALESCE_MS = 30;
 
@@ -126,6 +131,8 @@ export interface PreviewInput {
   perDocChars?: number;
   /** Chat only: the conversation this send belongs to was already confirmed (D-227), so the agent's own reads need no new preview. */
   conversationConfirmed?: boolean;
+  /** Chat with limited sources (D-661): the folders of those documents, the only ones the agent may read. */
+  sourceFolders?: readonly string[];
 }
 
 /** What a send would include and cost, with the confirmation and cap rules of the library. Spends and sends nothing. */
@@ -151,7 +158,7 @@ export async function computePreview(s: MainServices, ctx: AiCtx, input: Preview
       model: input.model,
       allowed: docs.allowed.map((d) => d.id),
       refused: docs.refused.map((r) => ({ docId: r.docId, reason: r.reason })),
-      folders: [...new Set([...docs.allowed.map((d) => folderOf(d.path)), ...(agent ? ctx.cfg.aiEnabledFolders : [])])],
+      folders: [...new Set([...docs.allowed.map((d) => folderOf(d.path)), ...(agent ? (input.sourceFolders ?? ctx.cfg.aiEnabledFolders) : [])])],
       approxInputTokens: est.inputTokens,
       estimatedUsd: est.usd,
       needsConfirmation,
@@ -268,6 +275,34 @@ export interface SendInput {
   contextPage?: number | undefined;
   confirmed: boolean;
   mode?: 'chat' | 'search' | undefined;
+  scope?: ChatScope | undefined;
+}
+
+/**
+ * The documents a conversation is limited to (D-661), resolved now: those of the project, the folder (sub-folders and other
+ * paths of a copy included) or the list, intersected with what the AI may read.
+ */
+export async function resolveScope(rt: LibraryRuntime, cfg: LibraryConfig, scope: Exclude<ChatScope, { kind: 'library' }>): Promise<DocumentRecord[]> {
+  let wanted: (d: DocumentRecord) => boolean;
+  if (scope.kind === 'folder') wanted = (d) => [d.path, ...d.aliasPaths].some((p) => inEnabledFolder(p, [scope.folder]));
+  else {
+    let ids: readonly string[];
+    if (scope.kind === 'docs') ids = scope.docIds;
+    else {
+      const project = await rt.store.projects.get(scope.projectId);
+      if (!project) throw new AppError('NOT_FOUND', 'Unknown project');
+      ids = project.members.map((m) => m.docId);
+    }
+    const set = new Set(ids);
+    wanted = (d) => set.has(d.id);
+  }
+  return (await rt.store.documents.list()).filter((d) => !d.missing && wanted(d) && aiVisible(d.path, cfg));
+}
+
+/** The list of the sources as DATA, when it is short enough to help the model. */
+function sourcesBlock(sources: readonly DocumentRecord[]): string {
+  const lines = sources.map((d) => `${d.id} | ${clip(d.title ?? d.path, 150).replace(/\s+/g, ' ')}${d.year ? ` (${d.year})` : ''}`);
+  return `<<<DATA sources of this conversation\n${stripMarkers(lines.join('\n'))}\nDATA>>>`;
 }
 
 /** Fixed instruction put before the request of an advanced search (plan §5, "Ricerca a due livelli"). */
@@ -277,9 +312,10 @@ export const SEARCH_INSTRUCTION =
 /**
  * Earlier turns of a conversation as history for the model. A turn whose context documents (or the documents its answer
  * touched) are no longer all in enabled folders is dropped together with its answer: the history must not replay text
- * derived from documents the library no longer allows.
+ * derived from documents the library no longer allows. With limited sources (D-661), so is an exchange that read, or links
+ * to, a document outside them.
  */
-export async function allowedHistory(rt: LibraryRuntime, cfg: LibraryConfig, turns: readonly ChatTurn[]): Promise<ChatMessage[]> {
+export async function allowedHistory(rt: LibraryRuntime, cfg: LibraryConfig, turns: readonly ChatTurn[], sources?: ReadonlySet<string>): Promise<ChatMessage[]> {
   const verdict = new Map<string, boolean>();
   const allowedDoc = async (id: string): Promise<boolean> => {
     let ok = verdict.get(id);
@@ -297,6 +333,8 @@ export async function allowedHistory(rt: LibraryRuntime, cfg: LibraryConfig, tur
   const flush = async () => {
     let ok = true;
     for (const t of group) for (const id of idsOf(t)) ok = ok && (await allowedDoc(id));
+    // A failed card read nothing: a refused call must not remove its exchange.
+    if (sources) ok = ok && group.every((t) => [...t.contextDocIds, ...t.cards.filter((c) => c.status !== 'failed').flatMap((c) => c.docIds), ...citedLinks(t.text).map((l) => l.docId)].every((id) => sources.has(id)));
     if (ok) kept.push(...group);
     group = [];
   };
@@ -350,12 +388,29 @@ async function prepareTurn(s: MainServices, ctx: AiCtx, input: SendInput, turnId
   // 2. Access: nothing else of the app depends on it.
   const av = await availability(s, provider);
   if (!av.available || !provider) throw providerError(av);
+  // The sources of this turn (D-661), resolved now.
+  const scope = input.scope && input.scope.kind !== 'library' ? input.scope : undefined;
+  const sources = scope ? await resolveScope(rt, cfg, scope) : undefined;
+  if (sources?.length === 0) throw new AppError('INVALID_REQUEST', 'No document of these sources may be read', { reason: 'empty-scope' });
+  const sourceIds = sources ? new Set<string>(sources.map((d) => d.id)) : undefined;
+  const sourceFolders = sources ? [...new Set(sources.map((d) => folderOf(d.path)))] : undefined;
   // 3. Context documents: only from enabled folders. A refusal stops the whole send (nothing partial goes).
-  const wasConfirmed = existing?.confirmed === true;
-  const { preview, docs } = await computePreview(s, ctx, { purpose: mode === 'search' ? 'search' : 'chat', model: input.model, docIds: input.contextDocIds, promptChars: input.text.length, conversationConfirmed: wasConfirmed });
+  // An earlier confirmation given for limited sources covers only the folders it listed.
+  const known = existing?.confirmedFolders;
+  const wasConfirmed = existing?.confirmed === true && (!known || sourceFolders?.every((f) => known.includes(f)) === true);
+  const { preview, docs } = await computePreview(s, ctx, {
+    purpose: mode === 'search' ? 'search' : 'chat',
+    model: input.model,
+    docIds: input.contextDocIds,
+    promptChars: input.text.length + (sources && sources.length <= SOURCES_LISTED ? sourcesBlock(sources).length : 0),
+    conversationConfirmed: wasConfirmed,
+    ...(sourceFolders ? { sourceFolders } : {}),
+  });
   const notEnabled = docs.refused.filter((r) => r.reason === 'folder-not-enabled').map((r) => r.docId);
   if (notEnabled.length > 0) throw new AppError('FOLDER_NOT_AI_ENABLED', 'Some documents are in folders not enabled for AI', { docIds: notEnabled });
   if (docs.refused.length > 0) throw new AppError('NOT_FOUND', 'Some context documents are unknown or missing', { docIds: docs.refused.map((r) => r.docId) });
+  const outside = sourceIds ? docs.allowed.filter((d) => !sourceIds.has(d.id)).map((d) => d.id) : [];
+  if (outside.length > 0) throw new AppError('INVALID_REQUEST', 'Some context documents are not among the sources', { reason: 'out-of-scope', docIds: outside });
   if (cap !== null && preview.overCap) throw new AppError('AI_BUDGET_EXCEEDED', 'This send would go over the monthly AI spending cap', { monthUsd, capUsd: cap, estimatedUsd: preview.estimatedUsd });
   await assertTokenCap(s, preview.approxInputTokens);
   // 4. Confirmation (D-227): documents go, or the conversation was never confirmed and the agent may read the enabled folders.
@@ -373,6 +428,7 @@ async function prepareTurn(s: MainServices, ctx: AiCtx, input: SendInput, turnId
     reasoning: input.reasoning,
     cards: [],
     contextDocIds: docs.allowed.map((d) => d.id),
+    ...(scope ? { scope } : {}),
   };
   const convoId = conversationId;
   await store.update(convoId, (cur) => ({
@@ -381,18 +437,26 @@ async function prepareTurn(s: MainServices, ctx: AiCtx, input: SendInput, turnId
     title: cur?.title ?? (mode === 'search' ? `Search: ${titleFrom(input.text)}` : titleFrom(input.text)),
     mode: cur?.mode ?? mode,
     confirmed: confirmed || cur?.confirmed === true,
+    ...confirmedFoldersAfter(cur, input.confirmed, sourceFolders && preview.folders),
     createdAt: cur?.createdAt ?? now,
     updatedAt: now,
     turns: [...(cur?.turns ?? []), userTurn],
   }));
-  const history = await allowedHistory(rt, cfg, existing?.turns ?? []);
+  const history = await allowedHistory(rt, cfg, existing?.turns ?? [], sourceIds);
   // A library switch or quit while preparing: the turn never starts.
   if (controller.signal.aborted) throw new AppError('CONFLICT', 'The library changed before the answer started', { reason: 'turn-aborted' });
-  void runTurn({ s, ctx, provider, store, conversationId: convoId, turnId, controller, input, docs: docs.allowed, history, confirmed }).catch((e: unknown) => {
+  void runTurn({ s, ctx, provider, store, conversationId: convoId, turnId, controller, input, docs: docs.allowed, sources, history, confirmed }).catch((e: unknown) => {
     s.log.error('chat turn crashed', { error: e });
     releaseTurn(turnId);
   });
   return { conversationId: convoId, turnId };
+}
+
+/** What the confirmations of a conversation cover after this send: everything (absent) or the listed folders. */
+function confirmedFoldersAfter(cur: { confirmed: boolean; confirmedFolders?: string[] | undefined } | null, now: boolean, limited: readonly string[] | undefined): { confirmedFolders?: string[] | undefined } {
+  if (!now) return { confirmedFolders: cur?.confirmedFolders };
+  if (!limited || (cur?.confirmed && !cur.confirmedFolders)) return { confirmedFolders: undefined };
+  return { confirmedFolders: [...new Set([...(cur?.confirmedFolders ?? []), ...limited])] };
 }
 
 interface RunArgs {
@@ -405,6 +469,8 @@ interface RunArgs {
   controller: AbortController;
   input: SendInput;
   docs: DocumentRecord[];
+  /** The documents the conversation is limited to; absent: the whole library. */
+  sources?: DocumentRecord[] | undefined;
   history: ChatMessage[];
   confirmed: boolean;
 }
@@ -412,7 +478,7 @@ interface RunArgs {
 async function runTurn(a: RunArgs): Promise<void> {
   const { s, ctx, provider, store, conversationId, turnId, controller, input } = a;
   const { rt, cfg } = ctx;
-  type Ev = { type: 'text-delta'; text: string } | { type: 'card'; card: Card } | { type: 'usage'; usage: { inputTokens: number; outputTokens: number; usd: number | null } } | { type: 'done' } | { type: 'error'; code: string; message: string };
+  type Ev = { type: 'text-delta'; text: string } | { type: 'card'; card: Card } | { type: 'usage'; usage: { inputTokens: number; outputTokens: number; usd: number | null } } | { type: 'citations'; citations: ChatCitation[] } | { type: 'done' } | { type: 'error'; code: string; message: string };
   // Text deltas are merged for about 30 ms: one IPC message per token would flood the renderer. Any other event flushes first.
   let pending = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -437,10 +503,12 @@ async function runTurn(a: RunArgs): Promise<void> {
   let usage: TokenUsageWithCost | null = null;
   let terminal: { type: 'done' } | { type: 'error'; code: string; message: string } | null = null;
   let promptChars = input.text.length;
+  const sourceIds = a.sources ? new Set<string>(a.sources.map((d) => d.id)) : undefined;
+  const listed = a.sources && a.sources.length <= SOURCES_LISTED ? a.sources : [];
+  const host = createToolsHost({ s, rt, provider: provider.id, model: input.model, confirmed: a.confirmed });
   try {
-    const host = createToolsHost({ s, rt, provider: provider.id, model: input.model, confirmed: a.confirmed });
     const guide = await ensureGuide(await s.libraries.dataDir(rt.libraryId));
-    const system = buildSystemPrompt(guide);
+    const system = buildSystemPrompt(guide, sourceIds !== undefined);
     // Context documents go as delimited DATA: metadata, abstract (first pages), never the whole text.
     const blocks: string[] = [];
     for (const [i, d] of a.docs.entries()) {
@@ -449,6 +517,7 @@ async function runTurn(a: RunArgs): Promise<void> {
       const texts = await host.pageTexts(d, extra ? [...wanted, extra] : wanted);
       blocks.push(buildDataBlock(d, texts.filter((p) => p.page !== extra), extra ? texts.find((p) => p.page === extra) : undefined));
     }
+    if (listed.length > 0) blocks.unshift(sourcesBlock(listed));
     const readingNote = input.contextPage !== undefined && a.docs[0] ? `(The user is reading page ${input.contextPage} of document ${a.docs[0].id}.)\n` : '';
     // The search instruction stays in front of the request also when documents go with the turn.
     const labelled = `${input.mode === 'search' ? `${SEARCH_INSTRUCTION}\n\n` : ''}User request (answer in the language of this request):\n${input.text}`;
@@ -458,7 +527,7 @@ async function runTurn(a: RunArgs): Promise<void> {
     // Tools: the library tools, wrapped to remember which documents each call touched (for the links of the cards).
     const touched = new Map<string, string[][]>();
     const remember = (name: string, ids: string[]) => touched.set(name, [...(touched.get(name) ?? []), ids]);
-    const tools: ToolSpec[] = createLibraryTools({ host, model: input.model, provider: provider.id, purpose: 'chat' }).map((t) => ({
+    const tools: ToolSpec[] = createLibraryTools({ host, model: input.model, provider: provider.id, purpose: 'chat', ...(sourceIds ? { scope: sourceIds } : {}) }).map((t) => ({
       ...t,
       async run(i, c) {
         try {
@@ -512,7 +581,6 @@ async function runTurn(a: RunArgs): Promise<void> {
   const view = usageView(cfg, input.model, usage ?? { inputTokens: approxTokens(promptChars), outputTokens: approxTokens(turn.text.length) });
   turn.usage = view;
   if (terminal.type === 'error') turn.error = { code: terminal.code, message: terminal.message };
-  const discard = running.get(turnId)?.discard ?? false;
   // The record of the send comes first and in its own try: a failing chat store must never lose it from the log.
   try {
     // One record of the send for the turn itself (what went and what it cost); the tool reads logged their own sizes.
@@ -523,8 +591,9 @@ async function runTurn(a: RunArgs): Promise<void> {
       provider: provider.id,
       model: input.model,
       purpose: 'chat',
-      docIds: a.docs.map((d) => d.id),
-      folders: [...new Set(a.docs.map((d) => folderOf(d.path)))],
+      // What went with the message: the context documents and, when listed, the titles of the sources.
+      docIds: [...new Set([...a.docs, ...listed].map((d) => d.id))],
+      folders: [...new Set([...a.docs, ...listed].map((d) => folderOf(d.path)))],
       approxInputTokens: view.inputTokens,
       approxOutputTokens: view.outputTokens,
       ...(view.usd !== null ? { estimatedCostUsd: view.usd } : {}),
@@ -534,8 +603,24 @@ async function runTurn(a: RunArgs): Promise<void> {
   } catch (e) {
     s.log.error('could not write the AI-send log entry of a chat turn', { error: e });
   }
+  // The quotes of the answer are checked against the documents, also when it ended with an error (D-662).
+  if (!running.get(turnId)?.discard) {
+    try {
+      const citations = await checkCitations(turn.text, async (id) => {
+        const doc = sourceIds && !sourceIds.has(id) ? null : await host.getDocument(id);
+        const now = await rt.store.readConfig();
+        return doc && aiVisible(doc.path, now) ? host.allPages(doc) : null;
+      });
+      if (citations.length > 0) {
+        turn.citations = citations;
+        emit({ type: 'citations', citations });
+      }
+    } catch (e) {
+      s.log.warn('could not check the quotes of an answer', { error: e });
+    }
+  }
   try {
-    if (!discard) {
+    if (!running.get(turnId)?.discard) {
       await store.update(conversationId, (cur) => {
         const at = new Date().toISOString();
         const base = cur ?? { version: 1 as const, id: conversationId, title: titleFrom(input.text), mode: input.mode ?? ('chat' as const), confirmed: a.confirmed, createdAt: at, updatedAt: at, turns: [] };

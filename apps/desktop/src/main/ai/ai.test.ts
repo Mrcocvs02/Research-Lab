@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AGENT_GUIDE_TEXT, createMockAiProvider, type MockScript } from '@rl/ai';
-import { channels, createDispatcher, createMemoryLogger, defaultLibraryConfig, documentRecordSchema, type IpcEnvelope, type LibraryConfig, type LogEntry } from '@rl/core';
+import { channels, createDispatcher, createMemoryLogger, defaultLibraryConfig, documentRecordSchema, projectSchema, type IpcEnvelope, type LibraryConfig, type LogEntry } from '@rl/core';
 import { createLibraryStore, type FileLibraryStore } from '@rl/data';
 import { buildHandlers, type MainServices } from '../ipc/handlers/index.js';
 import { resolveRuntimeConfig } from '../runtime.js';
@@ -659,5 +659,91 @@ describe('ChatStore list and unreadable files', () => {
     await expect(cs.update('c1', () => conv('c1', 'Overwritten', NOW))).rejects.toMatchObject({ code: 'CONFLICT' });
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ version: 1, id: 'c1' });
     expect(await readFile(`${file}.bad`, 'utf8')).toBe(JSON.stringify({ version: 1, id: 'c1' }));
+  });
+});
+
+describe('chat sources and checked quotes (D-661, D-662)', () => {
+  const PROJECT = 'project-1';
+  const project = (members: string[]) =>
+    store.projects.put(projectSchema.parse({ schemaVersion: 1, id: PROJECT, name: 'P', members: members.map((docId) => ({ docId, addedAt: NOW })), createdAt: NOW, updatedAt: NOW }));
+  const turnsOf = async (call: ReturnType<typeof harness>, conversationId: string) => ok(await call('chat:get', { conversationId })).turns as any[];
+
+  it('limits the tools, tells the model the sources and keeps the scope on the user turn', async () => {
+    await project([hex(1), hex(2)]); // hex(2) is in a closed folder: not a source
+    let seen = { system: '', content: '' };
+    script = {
+      reply: (req) => ((seen = { system: req.system, content: req.messages.at(-1)!.content }), 'ok'),
+      toolCalls: [{ name: 'get_document', input: { docId: hex(3) } }],
+    };
+    const call = harness();
+    const scope = { kind: 'project', projectId: PROJECT };
+    const r = ok(await send(call, { scope }));
+    await until(finished(r.turnId));
+    expect(seen.system).toContain('LIMITED TO ITS SOURCES');
+    expect(seen.content).toContain(`${hex(1)} | Paper 1 (2020)`);
+    expect(seen.content).not.toContain(hex(3));
+    const turns = await turnsOf(call, r.conversationId);
+    expect(turns[0].scope).toEqual(scope);
+    expect(turns[1].cards[0]).toMatchObject({ status: 'failed', summary: expect.stringContaining('not one of the sources') });
+    expect((await sends()).find((x) => x.purpose === 'chat')).toMatchObject({ docIds: [hex(1)], folders: ['open'] });
+  });
+
+  it('refuses empty sources, an unknown project and context outside the sources', async () => {
+    await project([hex(2)]);
+    const call = harness();
+    expect(fail(await send(call, { scope: { kind: 'project', projectId: PROJECT } }))).toMatchObject({ code: 'INVALID_REQUEST', details: { reason: 'empty-scope' } });
+    expect(fail(await send(call, { scope: { kind: 'folder', folder: 'nowhere' } })).details).toMatchObject({ reason: 'empty-scope' });
+    expect(fail(await send(call, { scope: { kind: 'project', projectId: 'missing-project' } })).code).toBe('NOT_FOUND');
+    expect(fail(await send(call, { scope: { kind: 'docs', docIds: [hex(3)] }, contextDocIds: [hex(1)] }))).toMatchObject({ code: 'INVALID_REQUEST', details: { reason: 'out-of-scope', docIds: [hex(1)] } });
+    expect(await sends()).toEqual([]);
+  });
+
+  it('a folder includes sub-folders and copies; its confirmation does not cover a wider send', async () => {
+    await store.writeConfig(config({ aiEnabledFolders: ['open', 'other'], ai: { confirmBeforeSend: true } as never }));
+    await store.documents.put({ ...doc(4, 'other/p4.pdf'), aliasPaths: ['open/sub/copy.pdf'] });
+    const call = harness();
+    const scope = { kind: 'folder', folder: 'open/sub' };
+    const asked = fail(await send(call, { scope }));
+    expect(asked.details).toMatchObject({ reason: 'needs-confirmation', preview: { folders: ['other'] } });
+    const r = ok(await send(call, { scope, confirmed: true }));
+    await until(finished(r.turnId));
+    const again = ok(await send(call, { scope, conversationId: r.conversationId }));
+    await until(finished(again.turnId));
+    expect(fail(await send(call, { conversationId: r.conversationId })).details).toMatchObject({ reason: 'needs-confirmation', preview: { folders: ['open', 'other'] } });
+  });
+
+  it('drops from the history the exchanges that touched documents outside the current sources', async () => {
+    let seen: string[] = [];
+    let n = 0;
+    script = { reply: (req) => ((seen = req.messages.map((m) => m.content)), n++ === 1 ? `SECOND [x](lab://doc/${hex(3)})` : `ANSWER-${n}`) };
+    const call = harness();
+    const a = ok(await send(call, { text: 'ABOUT-ONE', contextDocIds: [hex(1)] }));
+    await until(finished(a.turnId));
+    const b = ok(await send(call, { text: 'ABOUT-THREE', conversationId: a.conversationId }));
+    await until(finished(b.turnId));
+    const c = ok(await send(call, { text: 'NOW', conversationId: a.conversationId, scope: { kind: 'docs', docIds: [hex(1)] } }));
+    await until(finished(c.turnId));
+    expect(seen.join('|')).toContain('ABOUT-ONE');
+    expect(seen.join('|')).not.toContain('ABOUT-THREE');
+    expect(seen.join('|')).not.toContain('SECOND');
+  });
+
+  it('checks the quotes after the answer, also after an error, and emits them before the end', async () => {
+    const text = 'The glacier retreats by twelve metres every year.';
+    await mkdir(path.join(root, 'open'), { recursive: true });
+    await writeFile(path.join(root, 'open', 'p1.txt'), text);
+    await store.documents.put(doc(1, 'open/p1.txt'));
+    const quoted = (q: string, id: string) => `«${q}» [p. 1](lab://doc/${id}?page=1)`;
+    script = {
+      reply: [quoted('glacier retreats by twelve metres', hex(1)), quoted('glacier advances by forty metres', hex(1)), quoted('glacier retreats by twelve metres', hex(2))].join(' '),
+      fail: { code: 'AI_PROVIDER_ERROR', message: 'down' },
+    };
+    const call = harness();
+    const r = ok(await send(call));
+    await until(finished(r.turnId));
+    expect(events.map((e) => e.event.type).slice(-2)).toEqual(['citations', 'error']);
+    const citations = events.find((e) => e.event.type === 'citations')!.event.citations;
+    expect(citations.map((c: any) => c.status)).toEqual(['verified', 'not-found', 'unavailable']);
+    expect((await turnsOf(call, r.conversationId))[1].citations).toEqual(citations);
   });
 });

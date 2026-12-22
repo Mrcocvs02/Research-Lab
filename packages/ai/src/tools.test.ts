@@ -7,16 +7,17 @@ const hex = (n: number) => n.toString(16).padStart(16, '0');
 const rec = (n: number, over: Record<string, unknown> = {}): DocumentRecord =>
   documentRecordSchema.parse({ id: hex(n), hash: 'ab'.repeat(32), path: `open/p${n}.pdf`, size: 1, mtimeMs: 1, addedAt: NOW, updatedAt: NOW, title: `Paper ${n}`, year: 2020, ...over });
 
-function setup(opts: { excluded?: string[]; hideRefusal?: boolean; enabled?: string[]; docs?: DocumentRecord[]; notes?: Record<string, ToolNote[]>; search?: (text: string) => string[] } = {}) {
+function setup(opts: { excluded?: string[]; hideRefusal?: boolean; enabled?: string[]; docs?: DocumentRecord[]; notes?: Record<string, ToolNote[]>; search?: (text: string) => string[]; scope?: string[] } = {}) {
   const docs = new Map((opts.docs ?? [rec(1), rec(2, { path: 'closed/p2.pdf' }), rec(3, { path: 'open/sub/p3.pdf' })]).map((d) => [d.id, d]));
   const searches: string[] = [];
+  const searchedIds: Array<string[] | undefined> = [];
   const sends: Array<Parameters<LibraryToolsHost['logSend']>[0]> = [];
   const writes: Array<{ docId: string; field: AiFieldName; value: AiField<AiFieldValue> }> = [];
   let enabled = opts.enabled ?? ['open'];
   const host: LibraryToolsHost = {
     enabledFolders: async () => enabled,
     ...(opts.excluded ? { excludedFolders: async () => opts.excluded! } : {}),
-    search: async (q) => (searches.push(q.text), {
+    search: async (q) => (searches.push(q.text), searchedIds.push(q.docIds), {
       total: docs.size,
       hits: (opts.search ? opts.search(q.text).map((id) => docs.get(id)!) : [...docs.values()]).map(
         (d) => ({ docId: d.id, score: 1, field: 'text', snippet: '\u0001match\u0002 here', page: 2, pages: [{ page: 2, snippet: '\u0001match\u0002 here' }], title: d.title, authors: ['A. One'], year: d.year, type: null, path: d.path, studyState: 'to-read', size: 1, tags: [] }) as SearchResultHit,
@@ -29,10 +30,10 @@ function setup(opts: { excluded?: string[]; hideRefusal?: boolean; enabled?: str
     logSend: async (e) => void sends.push(e),
     now: () => new Date(NOW),
   };
-  const tools = createLibraryTools({ host, model: 'claude-haiku-5-5', provider: 'mock', ...(opts.hideRefusal ? { hideRefusal: true } : {}) });
+  const tools = createLibraryTools({ host, model: 'claude-haiku-5-5', provider: 'mock', ...(opts.hideRefusal ? { hideRefusal: true } : {}), ...(opts.scope ? { scope: new Set(opts.scope) } : {}) });
   const by = (name: string): ToolSpec => tools.find((t) => t.name === name)!;
   const run = async (name: string, input: unknown) => (await by(name).run(input, {})) as ToolResult;
-  return { tools, run, searches, sends, writes, setEnabled: (f: string[]) => void (enabled = f) };
+  return { tools, run, searches, searchedIds, sends, writes, setEnabled: (f: string[]) => void (enabled = f) };
 }
 
 describe('folder rules', () => {
@@ -272,5 +273,38 @@ describe('search_library recall', () => {
     const docs = [rec(1), rec(2, { path: 'closed/p2.pdf' })];
     const { run } = setup({ docs, search: andOr([], [hex(1), hex(2)]) });
     expect((await run('search_library', { query: 'alpha beta' })).docIds).toEqual([hex(1)]);
+  });
+});
+
+describe('limited sources (D-661)', () => {
+  const rel = [{ docId: hex(1), reason: 'in' }, { docId: hex(3), reason: 'OUT-REASON' }];
+  const docs = [rec(1, { ai: { relations: { value: rel, meta: { model: 'm', provider: 'mock', date: NOW, source: 'chat' }, review: { status: 'proposed' } } } }), rec(3, { path: 'open/sub/p3.pdf' }), rec(4)];
+
+  it('searches only the sources and refuses every other document in each read and write tool', async () => {
+    const s = setup({ docs, scope: [hex(1), hex(4)] });
+    const r = await s.run('search_library', { query: 'match' });
+    expect(r.docIds).toEqual([hex(1), hex(4)]);
+    expect(s.searchedIds).toEqual([[hex(1), hex(4)]]);
+    const out = { code: 'INVALID_REQUEST', message: expect.stringContaining('not one of the sources'), details: { reason: 'out-of-scope' } };
+    for (const [name, input] of [
+      ['get_document', { docId: hex(3) }],
+      ['read_pages', { docId: hex(3), pages: [1] }],
+      ['list_notes', { docId: hex(3) }],
+      ['read_note', { docId: hex(3) }],
+      ['write_ai_field', { docId: hex(3), field: 'summary', text: 'x' }],
+      ['write_ai_field', { docId: hex(1), field: 'relations', relations: [{ docId: hex(3), reason: 'r' }] }],
+    ] as const) {
+      await expect(s.run(name, input)).rejects.toMatchObject(out);
+    }
+    expect(s.writes).toEqual([]);
+    expect(s.sends.flatMap((e) => e.docIds)).toEqual([hex(1), hex(4)]); // only the search: nothing refused was read
+    // A stored relation to a document outside the sources does not leak its reason.
+    expect(JSON.stringify((await s.run('get_document', { docId: hex(1) })).data)).not.toContain('OUT-REASON');
+  });
+
+  it('without sources searches the whole library', async () => {
+    const s = setup({ docs });
+    await s.run('search_library', { query: 'match' });
+    expect(s.searchedIds).toEqual([undefined]);
   });
 });

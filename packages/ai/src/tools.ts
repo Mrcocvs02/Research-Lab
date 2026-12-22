@@ -39,7 +39,8 @@ export interface LibraryToolsHost {
   enabledFolders(): Promise<readonly string[]>;
   /** `excludedFolders` of the library: documents in them are never visible to the tools, even inside an enabled folder. */
   excludedFolders?(): Promise<readonly string[]>;
-  search(query: { text: string; limit: number }): Promise<SearchResultPage>;
+  /** `docIds`: search only these documents (filtered in the index: filtering the hits afterwards would lose recall). */
+  search(query: { text: string; limit: number; docIds?: string[] }): Promise<SearchResultPage>;
   /** The record, or null when unknown. */
   getDocument(docId: string): Promise<DocumentRecord | null>;
   tagLabels?(ids: readonly string[]): Promise<Record<string, string>>;
@@ -60,6 +61,8 @@ export interface LibraryToolsOptions {
   purpose?: string;
   /** Answer a document that is not visible (unknown, folder not enabled, excluded) as NOT_FOUND, like an unknown id: no existence oracle (MCP). */
   hideRefusal?: boolean;
+  /** The sources of the conversation (D-661): when set, no tool searches, reads or writes any other document. */
+  scope?: ReadonlySet<string>;
 }
 
 /** Folder of a library path ('' for the root). */
@@ -133,6 +136,9 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
     new AppError('FOLDER_NOT_AI_ENABLED', 'The folder of this document is not enabled for AI: its content is not sent', { docIds });
   /** A document the caller may not see: the specific refusal in the app, the answer for an unknown id over MCP. */
   const refuseDoc = (docId: string) => (options.hideRefusal ? new AppError('NOT_FOUND', 'Unknown document') : refuse([docId]));
+  const inScope = (docId: string) => options.scope?.has(docId) !== false;
+  const outOfScope = (docId: string) =>
+    new AppError('INVALID_REQUEST', 'This document is not one of the sources of this conversation: do not retry', { reason: 'out-of-scope', docIds: [docId] });
   const excludedOf = async () => (host.excludedFolders ? await host.excludedFolders() : []);
 
   /** The gate every read of document content goes through. Throws without reading anything else. */
@@ -140,6 +146,7 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
     const doc = await host.getDocument(docId);
     if (!doc) throw new AppError('NOT_FOUND', 'Unknown document');
     if (!inEnabledFolder(doc.path, await host.enabledFolders()) || inExcludedFolder(doc.path, await excludedOf())) throw refuseDoc(docId);
+    if (!inScope(docId)) throw outOfScope(docId);
     return { doc, folder: folderOf(doc.path) };
   }
 
@@ -172,13 +179,14 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
       // Ask for more than needed: hits outside the enabled folders are dropped afterwards (never sent).
       const fetchLimit = Math.min(TOOL_LIMITS.searchHits * 3, limit * 3);
       const excluded = await excludedOf();
-      const keep = (hits: SearchResultPage['hits']) => hits.filter((h) => inEnabledFolder(h.path, enabled) && !inExcludedFolder(h.path, excluded));
-      let allowed = keep((await host.search({ text: input.query, limit: fetchLimit })).hits).slice(0, limit);
+      const keep = (hits: SearchResultPage['hits']) => hits.filter((h) => inScope(h.docId) && inEnabledFolder(h.path, enabled) && !inExcludedFolder(h.path, excluded));
+      const only = options.scope ? { docIds: [...options.scope] } : {};
+      let allowed = keep((await host.search({ text: input.query, limit: fetchLimit, ...only })).hits).slice(0, limit);
       let matched: 'all' | 'any' = 'all';
       // A natural multi-word query is an AND of all its terms and often finds nothing: with few hits, retry with OR and append.
       const words = plainWords(input.query);
       if (words && allowed.length < RECALL_MIN_HITS) {
-        const more = keep((await host.search({ text: words.join(' OR '), limit: fetchLimit })).hits);
+        const more = keep((await host.search({ text: words.join(' OR '), limit: fetchLimit, ...only })).hits);
         const seen = new Set(allowed.map((h) => h.docId));
         const extra = more.filter((h) => !seen.has(h.docId));
         if (extra.length > 0) {
@@ -204,7 +212,9 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
     const out: Record<string, unknown> = {};
     for (const [name, f] of Object.entries(rec.ai)) {
       if (!f) continue;
-      const value = typeof f.value === 'string' ? clip(f.value, TOOL_LIMITS.aiFieldChars) : f.value;
+      // A relation to a document outside the sources would name it and say what it is about.
+      const scoped = name === 'relations' && Array.isArray(f.value) ? (f.value as Array<string | { docId?: string }>).filter((r) => typeof r === 'string' || r.docId === undefined || inScope(r.docId)) : f.value;
+      const value = typeof scoped === 'string' ? clip(scoped, TOOL_LIMITS.aiFieldChars) : scoped;
       out[name] = { value, status: f.review.status, model: f.meta.model, date: f.meta.date };
     }
     return out;
@@ -323,7 +333,9 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
         for (const r of input.relations) {
           if (r.docId === doc.id) throw new AppError('INVALID_REQUEST', 'A document cannot be related to itself');
           // The related document goes through the same folder gate: one answer for unknown and for not enabled (no existence oracle).
-          await gate(r.docId).catch(() => {
+          await gate(r.docId).catch((e: unknown) => {
+            // Out of the sources is told as such (the document passed the folder gate: nothing new is revealed).
+            if (e instanceof AppError && e.details && (e.details as { reason?: string }).reason === 'out-of-scope') throw e;
             throw new AppError('NOT_FOUND', `Unknown related document ${r.docId}`);
           });
         }

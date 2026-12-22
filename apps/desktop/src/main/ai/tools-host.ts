@@ -19,17 +19,30 @@ export interface ToolsHostContext {
 }
 
 /** Connects the library tools of `@rl/ai` to the active library: store, search index, text cache, log, events. */
-export function createToolsHost(c: ToolsHostContext): LibraryToolsHost {
+export function createToolsHost(c: ToolsHostContext): LibraryToolsHost & { allPages(doc: DocumentRecord): Promise<{ pages: Array<{ page: number; text: string }>; truncated: boolean } | null> } {
   const { s, rt } = c;
   let root: string | undefined;
   const rootPath = async () => (root ??= (await s.libraries.profile(rt.libraryId)).rootPath);
   const extractor = c.extractor ?? (() => createTextExtractor({ cacheDir: localPaths(s.localDataDir, rt.libraryId).textCacheDir }));
   const deviceId = async () => (await s.settings.get()).deviceId;
 
+  const extract = async (doc: DocumentRecord, maxPages?: number) =>
+    extractor().extract(await rootPath(), doc.path, { hash: contentHashOf(doc), ...(doc.pdfWrite ? { contentHash: contentHashOf(doc) } : {}), ...(maxPages ? { maxPages } : {}) });
+
   return {
+    /** Every page the extractor gives (its own cap), or null when the text cannot be read. For the check of quotes. */
+    async allPages(doc) {
+      try {
+        const text = await extract(doc);
+        return text.hasText ? { pages: text.pages, truncated: text.truncated } : null;
+      } catch (e) {
+        s.log.warn('page text unavailable for the check of quotes', { error: e });
+        return null;
+      }
+    },
     enabledFolders: async () => (await rt.store.readConfig()).aiEnabledFolders,
     excludedFolders: async () => (await rt.store.readConfig()).excludedFolders,
-    search: (q) => rt.search({ text: q.text, limit: q.limit }),
+    search: (q) => rt.search({ text: q.text, limit: q.limit, ...(q.docIds ? { filters: { docIds: q.docIds as DocumentId[] } } : {}) }),
     async getDocument(id) {
       if (!documentIdSchema.safeParse(id).success) return null;
       return (await rt.store.documents.get(id as DocumentId)) ?? null;
@@ -40,7 +53,7 @@ export function createToolsHost(c: ToolsHostContext): LibraryToolsHost {
     },
     async pageTexts(doc: DocumentRecord, pages) {
       try {
-        const text = await extractor().extract(await rootPath(), doc.path, { hash: contentHashOf(doc), ...(doc.pdfWrite ? { contentHash: contentHashOf(doc) } : {}), maxPages: Math.max(...pages) });
+        const text = await extract(doc, Math.max(...pages));
         const wanted = new Set(pages);
         return text.pages.filter((p) => wanted.has(p.page)).map((p) => ({ page: p.page, text: p.text }));
       } catch (e) {

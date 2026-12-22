@@ -1,11 +1,16 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { AI_LIMITS, AppError, chatTurnSchema, isoDateSchema, itemIdSchema } from '@rl/core';
+import { AI_LIMITS, AppError, chatTurnSchema, documentIdSchema, isoDateSchema, itemIdSchema } from '@rl/core';
 import { atomicWriteFile } from '@rl/core/node';
 import { KeyedQueue } from '../keyed-queue.js';
 
-export type ChatTurn = z.infer<typeof chatTurnSchema>;
+/**
+ * A turn as stored. On a user turn, what the history rule needs and the UI does not (D-663): `sourceIds`, the sources in
+ * force (absent: the whole library); without them `seenIds`, the documents the replayed history depended on.
+ */
+const storedTurnSchema = chatTurnSchema.extend({ sourceIds: z.array(documentIdSchema).optional(), seenIds: z.array(documentIdSchema).optional() });
+export type ChatTurn = z.infer<typeof storedTurnSchema>;
 
 const MAX_CONVERSATION_BYTES = 8 * 1024 * 1024;
 const INDEX_FILE = '.index.json';
@@ -26,7 +31,7 @@ const conversationFileSchema = z.object({
   confirmedFolders: z.array(z.string()).optional(),
   createdAt: isoDateSchema,
   updatedAt: isoDateSchema,
-  turns: z.array(chatTurnSchema).max(10_000),
+  turns: z.array(storedTurnSchema).max(10_000),
 });
 export type Conversation = z.output<typeof conversationFileSchema>;
 

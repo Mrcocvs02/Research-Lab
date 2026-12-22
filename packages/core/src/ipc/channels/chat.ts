@@ -48,6 +48,10 @@ export const chatCitationSchema = z.object({
   quote: z.string().max(2000).nullable(),
   status: z.enum(['verified', 'moved', 'not-found', 'unquoted', 'unavailable']),
   foundPage: z.number().int().positive().optional(),
+  /** `negation`: one is left out of the quote, or stands just before it: the status holds, the meaning may not. */
+  caution: z.literal('negation').optional(),
+  /** The sentences of the document around the quote, spaces squashed. */
+  context: z.string().max(400).optional(),
 });
 
 export const chatTurnSchema = z.object({

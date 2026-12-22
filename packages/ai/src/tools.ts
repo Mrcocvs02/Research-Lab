@@ -212,9 +212,7 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
     const out: Record<string, unknown> = {};
     for (const [name, f] of Object.entries(rec.ai)) {
       if (!f) continue;
-      // A relation to a document outside the sources would name it and say what it is about.
-      const scoped = name === 'relations' && Array.isArray(f.value) ? (f.value as Array<string | { docId?: string }>).filter((r) => typeof r === 'string' || r.docId === undefined || inScope(r.docId)) : f.value;
-      const value = typeof scoped === 'string' ? clip(scoped, TOOL_LIMITS.aiFieldChars) : scoped;
+      const value = typeof f.value === 'string' ? clip(f.value, TOOL_LIMITS.aiFieldChars) : f.value;
       out[name] = { value, status: f.review.status, model: f.meta.model, date: f.meta.date };
     }
     return out;
@@ -230,6 +228,13 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
       const { doc, folder } = await gate(docId);
       const labels = host.tagLabels ? await host.tagLabels(doc.tags) : {};
       const notes = await host.listNotes(docId);
+      const ai = aiView(doc);
+      // A relation names a document and says what it is about: only those to documents that may be opened now.
+      const relations = ai['relations'] as { value: unknown } | undefined;
+      if (relations && Array.isArray(relations.value)) {
+        const open = await Promise.all((relations.value as Array<{ docId: string }>).map((r) => gate(r.docId).then(() => r, () => null)));
+        relations.value = open.filter((r) => r !== null);
+      }
       const data = {
         id: doc.id,
         title: doc.title,
@@ -244,7 +249,7 @@ export function createLibraryTools(options: LibraryToolsOptions): ToolSpec[] {
         study: doc.study.state,
         tags: doc.tags.map((id) => ({ id, label: labels[id] ?? id })),
         userDescription: doc.userDescription ?? null,
-        ai: aiView(doc),
+        ai,
         notes: notes.map((n) => ({ page: n.page, updatedAt: n.updatedAt })),
       };
       await logRead('get_document', [docId], [folder], data);

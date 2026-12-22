@@ -19,6 +19,19 @@ describe('quote marks', () => {
     expect(quoteRanges(['nothing here'], 'a quote that is not there')).toBeNull();
   });
 
+  it('still marks a quote when the lines of the text layer are glued, or a running head is in the way', () => {
+    // A text layer has no line breaks in its text: "the end" + "of the line".
+    expect(quoteRanges(['we see the endof a line here'.replace('endof', 'end' + 'of')], 'of a line here')).toHaveLength(1);
+    const rectsOf = () => [{ left: 10, top: 20, width: 30, height: 5 }];
+    const head = layer('4', 'critical point of the model');
+    head.insertBefore(document.createElement('br'), head.lastChild);
+    const pages = [
+      { page: 3, textLayer: layer('the gap closes at the '), frame },
+      { page: 4, textLayer: head, frame },
+    ];
+    expect(measureQuote(pages, 'the gap closes at the critical point of the model', rectsOf)?.map((p) => p.page)).toEqual([3, 4]);
+  });
+
   it('measures on the page that has the quote, without needing the next one', () => {
     const rectsOf = () => [{ left: 10, top: 20, width: 30, height: 5 }];
     const pages = [

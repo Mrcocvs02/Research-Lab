@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_GUIDE_TEXT, createMockAiProvider, type MockScript } from '@rl/ai';
 import { channels, createDispatcher, createMemoryLogger, defaultLibraryConfig, documentRecordSchema, projectSchema, type IpcEnvelope, type LibraryConfig, type LogEntry } from '@rl/core';
 import { createLibraryStore, type FileLibraryStore } from '@rl/data';
@@ -718,22 +718,6 @@ describe('chat sources and checked quotes (D-661, D-662)', () => {
     expect(fail(await send(call, { conversationId: r.conversationId })).details).toMatchObject({ reason: 'needs-confirmation', preview: { folders: ['open', 'other'] } });
   });
 
-  it('drops from the history the exchanges that touched documents outside the current sources', async () => {
-    let seen: string[] = [];
-    let n = 0;
-    script = { reply: (req) => ((seen = req.messages.map((m) => m.content)), n++ === 1 ? `SECOND [x](lab://doc/${hex(3)})` : `ANSWER-${n}`) };
-    const call = harness();
-    const a = ok(await send(call, { text: 'ABOUT-ONE', contextDocIds: [hex(1)] }));
-    await until(finished(a.turnId));
-    const b = ok(await send(call, { text: 'ABOUT-THREE', conversationId: a.conversationId }));
-    await until(finished(b.turnId));
-    const c = ok(await send(call, { text: 'NOW', conversationId: a.conversationId, scope: { kind: 'docs', docIds: [hex(1)] } }));
-    await until(finished(c.turnId));
-    expect(seen.join('|')).toContain('ABOUT-ONE');
-    expect(seen.join('|')).not.toContain('ABOUT-THREE');
-    expect(seen.join('|')).not.toContain('SECOND');
-  });
-
   it('checks the quotes after the answer, also after an error, and emits them before the end', async () => {
     const text = 'The glacier retreats by twelve metres every year.';
     await mkdir(path.join(root, 'open'), { recursive: true });
@@ -751,5 +735,70 @@ describe('chat sources and checked quotes (D-661, D-662)', () => {
     const citations = events.find((e) => e.event.type === 'citations')!.event.citations;
     expect(citations.map((c: any) => c.status)).toEqual(['verified', 'not-found', 'unavailable']);
     expect((await turnsOf(call, r.conversationId))[1].citations).toEqual(citations);
+  });
+});
+
+describe('history never carries what may no longer be read (D-663)', () => {
+  let seen: string[] = [];
+  const answers = (...texts: string[]) => {
+    let n = 0;
+    script = { reply: (req) => ((seen = req.messages.map((m) => m.content)), texts[n++] ?? 'ok') };
+  };
+  const ask = async (call: ReturnType<typeof harness>, text: string, over: Record<string, unknown> = {}) => {
+    const r = ok(await send(call, { text, ...over }));
+    await until(finished(r.turnId));
+    return r.conversationId as string;
+  };
+  const only = (...ids: number[]) => ({ scope: { kind: 'docs', docIds: ids.map(hex) } });
+
+  it('a follow-up without cards does not carry it into limited sources', async () => {
+    answers('SECRET-OF-P3 is 42', 'As I said, SECRET-OF-P3 is 42');
+    const call = harness();
+    const conversationId = await ask(call, 'about three', { contextDocIds: [hex(3)] });
+    await ask(call, 'repeat it', { conversationId });
+    await ask(call, 'now', { conversationId, ...only(1) });
+    expect(seen).toEqual([expect.stringContaining('now')]);
+    expect((await ok(await call('chat:get', { conversationId })).turns[0])).not.toHaveProperty('seenIds');
+  });
+
+  it('wider sources are not replayed into narrower ones, the same or narrower are', async () => {
+    answers('Your sources are: Paper 1; Paper 3', 'ONLY-ONE');
+    const call = harness();
+    const conversationId = await ask(call, 'WIDE', only(1, 3));
+    await ask(call, 'NARROW', { conversationId, ...only(1) });
+    expect(seen.join('|')).not.toContain('Paper 3');
+    await ask(call, 'again', { conversationId, ...only(1, 3) });
+    expect(seen.join('|')).toContain('ONLY-ONE');
+    expect(seen.join('|')).toContain('Paper 3');
+    expect((ok(await call('chat:get', { conversationId })).turns[0])).not.toHaveProperty('sourceIds');
+  });
+
+  it('a folder disabled mid-conversation takes its follow-ups with it, not the clean turns after', async () => {
+    await store.writeConfig(config({ aiEnabledFolders: ['open', 'other'] }));
+    await store.documents.put(doc(4, 'other/p4.pdf'));
+    answers('SECRET-OF-P4', 'As I said, SECRET-OF-P4', 'CLEAN');
+    const call = harness();
+    const conversationId = await ask(call, 'about four', { contextDocIds: [hex(4)] });
+    await ask(call, 'repeat it', { conversationId });
+    await store.writeConfig(config());
+    await ask(call, 'fresh', { conversationId });
+    expect(seen).toEqual([expect.stringContaining('fresh')]);
+    await ask(call, 'more', { conversationId });
+    expect(seen.join('|')).toContain('CLEAN');
+    expect(seen.join('|')).not.toContain('SECRET');
+  });
+
+  it('saves the answer before checking its quotes', async () => {
+    const saves: Array<[number, boolean]> = [];
+    const original = ChatStore.prototype.update;
+    const spy = vi.spyOn(ChatStore.prototype, 'update').mockImplementation(async function (this: ChatStore, id, fn) {
+      const out = await original.call(this, id, fn);
+      saves.push([out.turns.length, out.turns.at(-1)!.citations !== undefined]);
+      return out;
+    });
+    answers(`«a quote that is long enough» [p. 1](lab://doc/${hex(2)}?page=1)`);
+    await ask(harness(), 'q');
+    spy.mockRestore();
+    expect(saves).toEqual([[1, false], [2, false], [2, true]]);
   });
 });

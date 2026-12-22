@@ -88,7 +88,7 @@ export const chatHandlers = (s: MainServices): DomainHandlers<'chat'> => {
     'chat:get': async ({ conversationId }) => {
       const c = await (await store()).get(conversationId);
       if (!c) throw new AppError('NOT_FOUND', 'Unknown conversation');
-      return { id: c.id, title: c.title, turns: c.turns };
+      return { id: c.id, title: c.title, turns: c.turns.map(({ sourceIds: _s, seenIds: _n, ...turn }) => turn) };
     },
     'chat:delete': async ({ conversationId }) => {
       const st = await store();

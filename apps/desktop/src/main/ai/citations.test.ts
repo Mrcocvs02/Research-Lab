@@ -19,7 +19,7 @@ describe('checkCitations', () => {
   it('verified on the cited page, across a page break, and without a page', async () => {
     expect(await one(link('glacier retreats by twelve metres', 1))).toMatchObject({ status: 'verified', page: 1 });
     expect(await one(link('albedo of the surface in late summer under a clear sky', 2))).toMatchObject({ status: 'verified' });
-    expect(await one(link('under a clear sky with a portable', null))).toEqual({ docId: id, page: null, quote: 'under a clear sky with a portable', status: 'verified', foundPage: 3 });
+    expect(await one(link('under a clear sky with a portable', null))).toMatchObject({ docId: id, page: null, quote: 'under a clear sky with a portable', status: 'verified', foundPage: 3 });
   });
 
   it('moved to the nearest page that has the quote', async () => {
@@ -35,5 +35,21 @@ describe('checkCitations', () => {
     expect(await one(link('the glacier advances by forty metres', 1), async () => ({ ...pages, truncated: true }))).toMatchObject({ status: 'unavailable' });
     expect(await one(link('glacier retreats by twelve metres', 1), () => Promise.reject(new Error('disk')))).toMatchObject({ status: 'unavailable' });
     expect(await checkCitations('No links here.', load)).toEqual([]);
+  });
+});
+
+describe('checkCitations: context, caution, running heads, abort', () => {
+  it('passes a quote over the running head of the next page, and tells what was left out', async () => {
+    const doc: DocText = { truncated: false, pages: [{ page: 3, text: 'We do not believe the gap closes at the' }, { page: 4, text: '4\ncritical point of the model.' }] };
+    const out = await one(link('the gap closes at the critical point of the model', 3), async () => doc);
+    expect(out).toMatchObject({ status: 'verified', caution: 'negation' });
+    expect(out.context).toContain('We do not believe');
+  });
+
+  it('stops at once when aborted, even while a document is being read', async () => {
+    const stop = new AbortController();
+    const running = checkCitations(link('glacier retreats by twelve metres', 1), () => new Promise(() => {}), stop.signal);
+    stop.abort();
+    expect(await running).toEqual([]);
   });
 });

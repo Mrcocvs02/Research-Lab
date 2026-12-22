@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citedLinks, foldQuoteText, locateQuote, quoteIsUsable } from './quote.js';
+import { citedLinks, foldQuoteText, locateQuote, quoteCaution, quoteContext, quoteIsUsable, withoutFirstLine } from './quote.js';
 
 const find = (raw: string, q: string) => locateQuote(foldQuoteText(raw), q)?.map((r) => raw.slice(r.start, r.end)) ?? null;
 
@@ -27,5 +27,76 @@ describe('quotes', () => {
       { docId: id, page: 7, quote: 'the entropy grows' },
       { docId: id, page: null, quote: null },
     ]);
+  });
+});
+
+describe('quotes: the cases of the adversarial review', () => {
+  const found = (raw: string, q: string) => locateQuote(foldQuoteText(raw), q) !== null;
+
+  it.each([
+    ['The ground state is unstable under small perturbations.', 'stable under small perturbations'],
+    ['The gap closes at 115 meV in the bulk sample.', '5 meV in the bulk sample'],
+    ['a shift of -5.2 meV at low temperature', '5.2 meV at low temperature'],
+    ['a shift of \u22125.2 meV at low temperature', '5.2 meV at low temperature'],
+    ['critical exponent is 0.33 for this universality class', '33 for this universality class'],
+    ['the particle is now here in the detector region', 'the particle is nowhere in the detector region'],
+    ['the particle is nowhere in the detector region', 'the particle is now here in the detector region'],
+    ['the gap is measured to be 115 meV', 'the gap is measured to be 11'],
+    ['a self-consistent treatment of the field', 'consistent treatment of the field'],
+    ['the commutator [H, P] \u2260 0 for this lattice', 'the commutator [H, P] = 0 for this lattice'],
+    ['x \u2209 S belongs to the boundary', 'x \u2208 S belongs to the boundary'],
+    ['the effective potential is U\u2212V in this regime', 'the effective potential is UV in this regime'],
+    ['order 10\u00b3 kelvin in the trap', 'order 103 kelvin in the trap'],
+  ])('%s does not contain "%s"', (page, quote) => expect(found(page, quote)).toBe(false));
+
+  it.each([
+    ['the gap closes at 5 meV, not 115 meV in the bulk sample', '115 meV in the bulk sample'],
+    ['stable is not unstable: it is stable under small perturbations', 'stable under small perturbations'],
+    ['a density of 10\u207b\u00b3 per site at most', 'a density of 10-^3 per site'],
+    ['for a system of N = L\u00b2 = 10\u00b2 spins', 'a system of $N = L^2 = 10^2$ spins'],
+    ['at the temperature T c of the transition', 'at the temperature $T_c$ of the transition'],
+    ['the Adam method for stochastic optimization [18]. As shown', 'method for stochastic optimization.'],
+    ['the same entanglement entropy.9 In the basis', 'the same entanglement entropy [9].'],
+    ['the deco-\nherence time grows with size', 'herence time grows'.replace('herence', 'decoherence')],
+    ['in the low-\ntemperature phase of the model', 'in the low-temperature phase of the model'],
+    ['the Ising variables \u03c3\nz\ni = \u00b11 so that', 'the Ising variables \u03c3^z_i = \u00b11 so that'],
+  ])('%s contains "%s"', (page, quote) => expect(found(page, quote)).toBe(true));
+
+  it('keeps the parts of an omission close, and warns about a negation it leaves out', () => {
+    expect(found(`Model A fails completely here. ${'filler text '.repeat(500)} Model B reproduces all the measured data.`, 'Model A fails completely \u2026 reproduces all the measured data')).toBe(false);
+    const caution = (raw: string, q: string) => quoteCaution(raw, locateQuote(foldQuoteText(raw), q)!);
+    expect(caution('We find that the theory is not consistent with the experiment.', 'We find that the theory is \u2026 consistent with the experiment')).toBe('negation');
+    expect(caution('These data do not support the existence of a spin liquid.', 'support the existence of a spin liquid')).toBe('negation');
+    expect(caution('Non \u00e8 vero. N\u00e9 si osserva una transizione di fase netta.', 'si osserva una transizione di fase')).toBe('negation');
+    expect(caution('This is not new. The data support the existence of a spin liquid.', 'support the existence of a spin liquid')).toBeUndefined();
+    expect(caution('A notable and nonlinear response appears in the sample.', 'response appears in the sample')).toBeUndefined();
+  });
+
+  it('gives the sentence around the quote, at most 400 characters', () => {
+    const raw = 'First one. These data do not\nsupport the existence of a liquid. Last one.';
+    const at = locateQuote(foldQuoteText(raw), 'support the existence')!;
+    expect(quoteContext(raw, at)).toBe('These data do not support the existence of a liquid.');
+    const long = `${'word '.repeat(200)}the target of the quote ${'word '.repeat(200)}`;
+    const context = quoteContext(long, locateQuote(foldQuoteText(long), 'the target of the quote')!);
+    expect(context.length).toBeLessThanOrEqual(400);
+    expect(context).toContain('the target of the quote');
+  });
+
+  it('blanks a short first line only, keeping the offsets', () => {
+    expect(withoutFirstLine('4\nthe rest')).toBe(' \nthe rest');
+    const long = `${'x'.repeat(100)}\nrest`;
+    expect(withoutFirstLine(long)).toBe(long);
+  });
+
+  it('reads the links the app shows: not those in code, with brackets in the label, bold, nested quotation', () => {
+    const id = '0123456789abcdef';
+    const link = `[p. 1](lab://doc/${id}?page=1)`;
+    expect(citedLinks(`\`«in code, not a link» ${link}\`\n\n\`\`\`\n«fenced, not a link either» ${link}\n\`\`\`\n`)).toEqual([]);
+    expect(citedLinks(`«the entropy grows fast» [Smith [3], p. 1](lab://doc/${id}?page=1)`)).toEqual([{ docId: id, page: 1, quote: 'the entropy grows fast' }]);
+    expect(citedLinks(`**«the entropy grows fast»** ${link}`)[0]!.quote).toBe('the entropy grows fast');
+    expect(citedLinks(`«the so-called «area law» holds here» ${link}`)[0]!.quote).toBe('the so-called «area law» holds here');
+    const hostile = performance.now();
+    citedLinks('['.repeat(200_000) + '«'.repeat(20_000) + '`'.repeat(1000));
+    expect(performance.now() - hostile).toBeLessThan(5000);
   });
 });

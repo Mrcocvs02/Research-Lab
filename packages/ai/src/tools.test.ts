@@ -308,3 +308,13 @@ describe('limited sources (D-661)', () => {
     expect(s.searchedIds).toEqual([undefined]);
   });
 });
+
+describe('relations to documents that may not be opened', () => {
+  it('get_document leaves out a relation to a folder that is not enabled', async () => {
+    const value = [{ docId: hex(3), reason: 'open one' }, { docId: hex(2), reason: 'CLOSED-REASON' }];
+    const s = setup({ docs: [rec(1, { ai: { relations: { value, meta: { model: 'm', provider: 'mock', date: NOW, source: 'chat' }, review: { status: 'proposed' } } } }), rec(2, { path: 'closed/p2.pdf' }), rec(3)] });
+    const out = JSON.stringify((await s.run('get_document', { docId: hex(1) })).data);
+    expect(out).toContain('open one');
+    expect(out).not.toContain('CLOSED-REASON');
+  });
+});

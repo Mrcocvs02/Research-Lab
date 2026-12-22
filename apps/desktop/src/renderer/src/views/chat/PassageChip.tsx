@@ -11,6 +11,9 @@ import { useDocTitle } from './useLabels';
 const OPEN_MS = 350;
 const CLOSE_MS = 200;
 
+/** One card at a time: opening one closes the other (the pointer on a chip, the focus on another). */
+let closeOpen: (() => void) | null = null;
+
 /** Text and icon, never colour alone. */
 function useStateText(citation: Citation | undefined, state: CitationState | undefined): string {
   const { t } = useTranslation();
@@ -82,6 +85,8 @@ export function CitedChip({ link, label, citation }: { link: Extract<LabLink, { 
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!anchor) return;
+    closeOpen?.();
+    closeOpen = close;
     // Escape closes the card and nothing else; a scroll of the conversation moves the chip away from it.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -93,6 +98,7 @@ export function CitedChip({ link, label, citation }: { link: Extract<LabLink, { 
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     return () => {
+      if (closeOpen === close) closeOpen = null;
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, true);
     };

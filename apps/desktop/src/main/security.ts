@@ -50,10 +50,13 @@ export function serveThumbnails(ses: Session, handler: (request: Request) => Pro
   ses.protocol.handle(THUMB_SCHEME, handler);
 }
 
-/** Session-wide hardening: deny every permission, add CSP to the dev server, block downloads of unknown origin. */
+/** The one permission of the pages: writing plain text to the clipboard, as every "Copy" button does. Reading it stays denied. */
+const ALLOWED_PERMISSION = 'clipboard-sanitized-write';
+
+/** Session-wide hardening: deny every other permission, add CSP to the dev server, block downloads of unknown origin. */
 export function hardenSession(ses: Session): void {
-  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === ALLOWED_PERMISSION));
+  ses.setPermissionCheckHandler((_wc, permission) => permission === ALLOWED_PERMISSION);
   if (getRuntime().rendererDevUrl) {
     ses.webRequest.onHeadersReceived((details, callback) => {
       const headers = { ...details.responseHeaders, 'Content-Security-Policy': [DEV_CSP] };
